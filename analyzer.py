@@ -3,40 +3,37 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 
 
 ROMAN_TO_INT = {
-    "I": 1,
-    "II": 2,
-    "III": 3,
-    "IV": 4,
-    "V": 5,
-    "VI": 6,
-    "VII": 7,
-    "VIII": 8,
-    "IX": 9,
-    "X": 10,
+    "I": 1, "II": 2, "III": 3, "IV": 4, "V": 5,
+    "VI": 6, "VII": 7, "VIII": 8, "IX": 9, "X": 10
 }
+
+HEADING_PATTERN = re.compile(
+    r"^\s*(?:UNIT|MODULE|CHAPTER)\s*[-:–—]?\s*"
+    r"(VIII|VII|VI|IV|V|III|II|IX|X|I|\d{1,2})"
+    r"\s*(?:[-:–—.)]\s*)?(.*)$",
+    re.IGNORECASE
+)
 
 
 def clean_text(text):
-    """Clean extracted syllabus text without removing line structure."""
     if not text:
         return ""
 
-    text = text.replace("\r\n", "\n").replace("\r", "\n")
-    text = text.replace("\u2022", "\n")
+    text = str(text)
+    text = text.replace("\r", "\n")
     text = text.replace("\xa0", " ")
+    text = text.replace("\u2022", "\n")
+    text = text.replace("\uf0b7", "\n")
+    text = text.replace("\u2013", "-")
+    text = text.replace("\u2014", "-")
 
-    cleaned_lines = []
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n[ \t]*\n+", "\n", text)
 
-    for line in text.split("\n"):
-        line = re.sub(r"[ \t]+", " ", line).strip()
-        if line:
-            cleaned_lines.append(line)
-
-    return "\n".join(cleaned_lines)
+    return text.strip()
 
 
-def get_unit_number(value):
-    """Convert Roman or Arabic unit labels into an integer."""
+def heading_number(value):
     value = value.strip().upper()
 
     if value.isdigit():
@@ -46,166 +43,189 @@ def get_unit_number(value):
 
 
 def extract_units(text):
-    """Extract syllabus units and normalize their names."""
     text = clean_text(text)
-
-    heading_pattern = re.compile(
-        r"^\s*(?:UNIT|MODULE|CHAPTER)\s+"
-        r"(X|IX|VIII|VII|VI|V|IV|III|II|I|\d+)"
-        r"\s*[-:.)]?\s*(.*?)\s*$",
-        re.IGNORECASE
-    )
+    lines = text.split("\n")
 
     units = []
     current_unit = None
 
-    for line in text.split("\n"):
-        match = heading_pattern.match(line)
+    for line in lines:
+        line = line.strip()
 
-        if match:
-            number = get_unit_number(match.group(1))
-            title = match.group(2).strip(" :-.")
-
-            if number is not None:
-                current_unit = {
-                    "unit_number": number,
-                    "unit": f"Unit {number}",
-                    "title": title or f"Unit {number}",
-                    "content": []
-                }
-                units.append(current_unit)
+        if not line:
             continue
 
-        if current_unit:
-            current_unit["content"].append(line)
+        match = HEADING_PATTERN.match(line)
 
-    for unit in units:
-        unit["content"] = "\n".join(unit["content"])
+        if match:
+            number = heading_number(match.group(1))
+
+            if number is None:
+                continue
+
+            title = match.group(2).strip(" :-.")
+
+            current_unit = {
+                "unit_number": number,
+                "unit": f"Unit {number}",
+                "title": title or f"Unit {number}",
+                "content": ""
+            }
+
+            units.append(current_unit)
+            continue
+
+        if current_unit is not None:
+            current_unit["content"] += line + "\n"
+
+    # Remove empty units.
+    units = [
+        unit for unit in units
+        if unit["content"].strip() or unit["title"]
+    ]
 
     return units
 
 
 def extract_topics(units):
-    """Extract topic lines from each unit."""
     topics = []
+
+    ignored_phrases = [
+        "examination scheme",
+        "question paper pattern",
+        "total marks",
+        "reference books",
+        "text books",
+        "evaluation scheme",
+        "course outcomes"
+    ]
 
     for unit in units:
         content = unit.get("content", "")
 
-        for line in content.split("\n"):
-            line = line.strip()
+        lines = re.split(r"[\n;]+", content)
 
-            if not line:
-                continue
+        for line in lines:
+            topic = line.strip()
 
-            # Remove common bullet and numbering formats.
-            line = re.sub(
-                r"^(?:[-*•▪◦]|\d+[.)])\s*",
+            topic = re.sub(
+                r"^[\s•\-*]+",
                 "",
-                line
-            ).strip()
+                topic
+            )
 
-            if not line:
+            topic = re.sub(
+                r"^\d+[\.)]\s*",
+                "",
+                topic
+            )
+
+            if len(topic) < 4:
                 continue
 
-            # Ignore examination-pattern and administrative lines.
-            if re.match(
-                r"^(examination pattern|total marks|duration)\s*:",
-                line,
-                re.IGNORECASE
+            if any(
+                phrase in topic.lower()
+                for phrase in ignored_phrases
             ):
                 continue
 
-            # Split semicolon-separated topic lists.
-            parts = [part.strip() for part in line.split(";")]
+            if topic.upper() in ROMAN_TO_INT:
+                continue
 
-            for topic in parts:
-                topic = re.sub(r"\s+", " ", topic).strip(" ,:-.")
+            topics.append({
+                "topic": topic,
+                "unit": unit["unit"],
+                "unit_number": unit["unit_number"],
+                "importance": 0
+            })
 
-                if len(topic) >= 3:
-                    topics.append({
-                        "unit": unit["unit"],
-                        "unit_number": unit["unit_number"],
-                        "topic": topic
-                    })
+    # Remove duplicate topics.
+    unique_topics = []
+    seen = set()
 
-    return topics
+    for item in topics:
+        key = re.sub(
+            r"\s+",
+            " ",
+            item["topic"].lower()
+        ).strip()
+
+        if key not in seen:
+            seen.add(key)
+            unique_topics.append(item)
+
+    return unique_topics
 
 
 def calculate_importance(topics):
-    """Calculate relative topic importance using TF-IDF."""
     if not topics:
-        return []
+        return topics
 
-    topic_names = [item["topic"] for item in topics]
+    documents = [item["topic"] for item in topics]
 
     try:
         vectorizer = TfidfVectorizer(
             stop_words="english",
-            ngram_range=(1, 2),
-            token_pattern=r"(?u)\b\w+\b"
+            ngram_range=(1, 2)
         )
 
-        matrix = vectorizer.fit_transform(topic_names)
+        matrix = vectorizer.fit_transform(documents)
+
         scores = matrix.sum(axis=1).A1
 
+        maximum = max(scores) if len(scores) else 0
+
+        for index, item in enumerate(topics):
+            if maximum > 0:
+                item["importance"] = round(
+                    float(scores[index] / maximum * 100), 2
+                )
+            else:
+                item["importance"] = 0
+
     except ValueError:
-        scores = [1.0] * len(topics)
+        for item in topics:
+            item["importance"] = 0
 
-    maximum = max(scores) if len(scores) else 0
-
-    results = []
-
-    for item, score in zip(topics, scores):
-        importance = (
-            round((float(score) / maximum) * 100, 2)
-            if maximum > 0 else 0
-        )
-
-        results.append({
-            **item,
-            "importance": importance
-        })
-
-    return results
+    return topics
 
 
 def analyze_syllabus(text):
-    """Run complete syllabus analysis."""
-    cleaned = clean_text(text)
+    cleaned_text = clean_text(text)
 
-    if not cleaned:
+    if not cleaned_text:
         raise ValueError(
-            "No readable text found. Please upload a text-based PDF."
+            "No readable text found in the uploaded PDF."
         )
 
-    units = extract_units(cleaned)
+    units = extract_units(cleaned_text)
 
     if not units:
         raise ValueError(
-            "No units detected. Use headings such as UNIT I, UNIT II, etc."
+            "No units detected. Check whether the PDF contains "
+            "readable headings such as UNIT-I, UNIT I or UNIT 1. "
+            "Scanned image PDFs may need OCR."
         )
 
     topics = extract_topics(units)
+    topics = calculate_importance(topics)
 
     if not topics:
         raise ValueError(
-            "Units were detected, but no topics were found inside them."
+            "Units were detected, but no topics were extracted. "
+            "Check the syllabus PDF text."
         )
 
-    analyzed_topics = calculate_importance(topics)
-
     average_importance = round(
-        sum(item["importance"] for item in analyzed_topics)
-        / len(analyzed_topics),
+        sum(item["importance"] for item in topics) / len(topics),
         2
     )
 
     return {
         "units": units,
-        "topics": analyzed_topics,
+        "topics": topics,
         "total_units": len(units),
-        "total_topics": len(analyzed_topics),
-        "word_count": len(cleaned.split()),
+        "total_topics": len(topics),
+        "word_count": len(cleaned_text.split()),
         "average_importance": average_importance
     }
