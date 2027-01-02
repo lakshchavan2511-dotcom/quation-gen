@@ -1,172 +1,134 @@
 import re
 from collections import Counter
+
+import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
 
 
 def clean_text(text):
     text = re.sub(r"\s+", " ", text)
+    text = re.sub(r"[^\w\s.,:;()/-]", " ", text)
     return text.strip()
 
 
 def extract_units(text):
-
-    pattern = (
-        r"(?i)\b(?:unit|module|chapter)\s*"
-        r"(?:[-:]?\s*)?(?:[IVX]+|\d+)\b"
+    pattern = re.compile(
+        r"(?im)^\s*(?:UNIT|MODULE|CHAPTER)\s*[-:]?\s*"
+        r"([IVXLCDM]+|\d+)\s*[-:–.]?\s*(.*?)\s*$"
     )
 
-    matches = list(re.finditer(pattern, text))
+    matches = list(pattern.finditer(text))
+    units = []
 
     if not matches:
-        return {"Complete Syllabus": text}
-
-    units = {}
+        return [{
+            "unit": "General Syllabus",
+            "content": text.strip()
+        }]
 
     for i, match in enumerate(matches):
+        start = match.end()
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
 
-        start = match.start()
-
-        end = (
-            matches[i + 1].start()
-            if i + 1 < len(matches)
-            else len(text)
-        )
-
-        name = match.group().strip()
+        heading = match.group(2).strip()
         content = text[start:end].strip()
 
-        if len(content) > 30:
-            units[name] = content
+        units.append({
+            "unit": f"Unit {match.group(1)}: {heading}",
+            "content": content
+        })
 
-    return units or {"Complete Syllabus": text}
+    return units
 
 
-def extract_keywords(text, limit=30):
+def extract_topics(text):
+    topics = []
 
-    text = clean_text(text)
+    for line in text.splitlines():
+        line = line.strip(" •-*–\t")
+        if not line:
+            continue
 
-    if len(text.split()) < 3:
-        return []
+        parts = re.split(r"[;,\n]", line)
 
-    try:
+        for part in parts:
+            part = part.strip()
+            if len(part.split()) >= 2 and len(part) < 120:
+                topics.append(part)
 
-        vectorizer = TfidfVectorizer(
-            stop_words="english",
-            ngram_range=(1, 2),
-            max_features=200
-        )
-
-        matrix = vectorizer.fit_transform([text])
-
-        scores = matrix.toarray()[0]
-
-        words = vectorizer.get_feature_names_out()
-
-        ranked = sorted(
-            zip(words, scores),
-            key=lambda x: x[1],
-            reverse=True
-        )
-
-        return [
-            word for word, score in ranked[:limit]
+    if not topics:
+        topics = [
+            sentence.strip()
+            for sentence in re.split(r"[.!?]", text)
+            if len(sentence.split()) >= 3
         ]
 
-    except ValueError:
-        return []
-
-
-def split_sentences(text):
-
-    sentences = re.split(
-        r"(?<=[.!?])\s+|(?<=;)\s+",
-        clean_text(text)
-    )
-
-    return [
-        s.strip()
-        for s in sentences
-        if len(s.split()) >= 5
-    ]
+    return list(dict.fromkeys(topics))
 
 
 def analyze_syllabus(text):
-
     text = clean_text(text)
 
     units = extract_units(text)
+    all_topics = []
 
-    results = []
+    for unit in units:
+        topics = extract_topics(unit["content"])
 
-    for unit_name, content in units.items():
-
-        keywords = extract_keywords(content, 30)
-
-        sentences = split_sentences(content)
-
-        counts = Counter(
-            word.lower()
-            for word in re.findall(
-                r"\b[a-zA-Z]{3,}\b",
-                content
-            )
-        )
-
-        total_words = max(
-            len(content.split()), 1
-        )
-
-        for keyword in keywords:
-
-            keyword_words = keyword.lower().split()
-
-            frequency = sum(
-                counts.get(word, 0)
-                for word in keyword_words
-            )
-
-            frequency_score = min(
-                frequency / total_words * 1000,
-                100
-            )
-
-            relevance = sum(
-                1 for sentence in sentences
-                if all(
-                    word in sentence.lower()
-                    for word in keyword_words
-                )
-            )
-
-            relevance_score = min(
-                relevance * 10,
-                100
-            )
-
-            importance = (
-                frequency_score * 0.45
-                + relevance_score * 0.55
-            )
-
-            results.append({
-                "unit": unit_name,
-                "topic": keyword.title(),
-                "frequency": frequency,
-                "importance": round(
-                    min(importance, 100), 2
-                ),
-                "content": content[:1500]
+        for topic in topics:
+            all_topics.append({
+                "unit": unit["unit"],
+                "topic": topic
             })
 
-    results.sort(
+    topic_texts = [item["topic"] for item in all_topics]
+
+    if topic_texts:
+        vectorizer = TfidfVectorizer(
+            stop_words="english",
+            ngram_range=(1, 2)
+        )
+
+        try:
+            matrix = vectorizer.fit_transform(topic_texts)
+            scores = np.asarray(matrix.sum(axis=1)).ravel()
+
+            maximum = scores.max() if scores.size else 0
+
+            if maximum > 0:
+                scores = scores / maximum * 100
+
+        except ValueError:
+            scores = np.ones(len(topic_texts)) * 50
+    else:
+        scores = []
+
+    topics_result = []
+
+    for item, score in zip(all_topics, scores):
+        topics_result.append({
+            "unit": item["unit"],
+            "topic": item["topic"],
+            "importance": round(float(score), 2)
+        })
+
+    topics_result.sort(
         key=lambda x: x["importance"],
         reverse=True
     )
 
     return {
         "units": units,
-        "topics": results,
-        "total_words": len(text.split()),
+        "topics": topics_result,
         "total_units": len(units),
-        "total_topics": len(results)
+        "total_topics": len(topics_result),
+        "word_count": len(text.split()),
+        "average_importance": (
+            round(
+                sum(x["importance"] for x in topics_result)
+                / len(topics_result),
+                2
+            )
+            if topics_result else 0
+        )
     }
