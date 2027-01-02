@@ -1,6 +1,9 @@
 import streamlit as st
-from pypdf import PdfReader
+from pathlib import Path
 from io import BytesIO
+import pandas as pd
+
+from pypdf import PdfReader
 
 from analyzer import analyze_syllabus
 from question_generator import generate_question_paper
@@ -15,7 +18,7 @@ from database import (
 )
 
 from auth import login_page, logout
-from dashboard import render_dashboard, load_dashboard_css
+from dashboard import render_dashboard
 
 
 # ==========================================
@@ -30,126 +33,55 @@ st.set_page_config(
 )
 
 initialize_database()
-load_dashboard_css()
+
+
+# ==========================================
+# LOAD EXTERNAL GLASS UI
+# ==========================================
+
+def load_custom_style():
+
+    style_path = Path(__file__).parent / "custom_style.html"
+
+    if style_path.exists():
+
+        css_html = style_path.read_text(
+            encoding="utf-8"
+        )
+
+        st.markdown(
+            css_html,
+            unsafe_allow_html=True
+        )
+
+    else:
+
+        st.warning(
+            "custom_style.html not found. "
+            "Please add it to the GitHub repository root."
+        )
+
+
+load_custom_style()
 
 
 # ==========================================
 # SESSION STATE
 # ==========================================
 
-if "logged_in" not in st.session_state:
-    st.session_state.logged_in = False
-
-if "analysis" not in st.session_state:
-    st.session_state.analysis = None
-
-if "paper" not in st.session_state:
-    st.session_state.paper = None
-
-if "subject" not in st.session_state:
-    st.session_state.subject = "General"
-
-if "analysis_filename" not in st.session_state:
-    st.session_state.analysis_filename = None
-
-
-# ==========================================
-# GLOBAL DESIGN
-# ==========================================
-
-st.markdown("""
-<style>
-
-.stApp {
-    background:
-        radial-gradient(
-            circle at 15% 15%,
-            rgba(124,58,237,0.22),
-            transparent 35%
-        ),
-        radial-gradient(
-            circle at 85% 85%,
-            rgba(6,182,212,0.16),
-            transparent 35%
-        ),
-        linear-gradient(
-            135deg,
-            #070B1B,
-            #10152D,
-            #090D20
-        );
+defaults = {
+    "logged_in": False,
+    "analysis": None,
+    "paper": None,
+    "subject": "General",
+    "analysis_filename": None,
+    "generated_paper_id": None
 }
 
-.main .block-container {
-    padding-top: 2rem;
-    max-width: 1450px;
-}
+for key, value in defaults.items():
 
-.glass-panel {
-    background: rgba(255,255,255,0.055);
-    border: 1px solid rgba(255,255,255,0.14);
-    border-radius: 20px;
-    padding: 24px;
-    backdrop-filter: blur(18px);
-    box-shadow: 0 12px 35px rgba(0,0,0,0.25);
-    margin-bottom: 20px;
-}
-
-.hero-heading {
-    font-size: 38px;
-    font-weight: 850;
-    background: linear-gradient(
-        90deg,
-        #FFFFFF,
-        #A78BFA,
-        #22D3EE
-    );
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-}
-
-.hero-caption {
-    color: #A5B4D4;
-    font-size: 15px;
-    margin-bottom: 20px;
-}
-
-.stButton > button,
-.stDownloadButton > button {
-    background: linear-gradient(
-        135deg,
-        #7C3AED,
-        #2563EB,
-        #0891B2
-    );
-    color: white;
-    border: 1px solid rgba(255,255,255,0.2);
-    border-radius: 12px;
-    font-weight: 700;
-    padding: 10px 20px;
-    box-shadow: 0 5px 20px rgba(79,70,229,0.3);
-    transition: 0.25s ease;
-}
-
-.stButton > button:hover,
-.stDownloadButton > button:hover {
-    transform: translateY(-3px);
-    border-color: #67E8F9;
-    box-shadow: 0 8px 25px rgba(34,211,238,0.3);
-    color: white;
-}
-
-section[data-testid="stSidebar"] {
-    background: linear-gradient(
-        180deg,
-        #10172D,
-        #211B48
-    );
-    border-right: 1px solid rgba(255,255,255,0.1);
-}
-
-</style>
-""", unsafe_allow_html=True)
+    if key not in st.session_state:
+        st.session_state[key] = value
 
 
 # ==========================================
@@ -157,6 +89,7 @@ section[data-testid="stSidebar"] {
 # ==========================================
 
 if not st.session_state.logged_in:
+
     login_page()
     st.stop()
 
@@ -168,20 +101,35 @@ if not st.session_state.logged_in:
 with st.sidebar:
 
     st.markdown("""
-    <div style="text-align:center;padding:15px 5px;">
-        <div style="font-size:42px;">🎓</div>
-        <h2 style="color:white;">ExamForge AI</h2>
-        <p style="color:#A5B4D4;">
-            Smart Question Paper Generator
+    <div style="
+        text-align:center;
+        padding:20px 5px;
+    ">
+
+        <div style="font-size:48px;">🎓</div>
+
+        <h2 style="color:#FFFFFF;">
+            ExamForge AI
+        </h2>
+
+        <p style="
+            color:#A5B4D4;
+            font-size:13px;
+        ">
+            Intelligent Examination Platform
         </p>
+
     </div>
     """, unsafe_allow_html=True)
 
     st.divider()
 
-    st.markdown(
-        f"👤 **Welcome, {st.session_state.get('username', 'Admin')}**"
+    username = st.session_state.get(
+        "username",
+        "Admin"
     )
+
+    st.markdown(f"👤 **Welcome, {username}**")
 
     page = st.radio(
         "Navigation",
@@ -198,23 +146,43 @@ with st.sidebar:
 
     st.divider()
 
-    if st.button("🚪 Logout", use_container_width=True):
+    if st.button(
+        "🚪 Logout",
+        use_container_width=True
+    ):
+
         logout()
         st.rerun()
 
-    st.caption("ExamForge AI | Version 2.0")
+    st.caption("EXAMFORGE AI • Version 2.1")
 
 
 # ==========================================
-# HELPER FUNCTIONS
+# COMMON FUNCTIONS
 # ==========================================
 
 def show_heading(title, subtitle):
 
     st.markdown(
         f"""
-        <div class="hero-heading">{title}</div>
-        <div class="hero-caption">{subtitle}</div>
+        <div style="padding:10px 0 20px 0;">
+
+            <h1 style="
+                font-size:36px;
+                font-weight:850;
+                margin-bottom:5px;
+            ">
+                {title}
+            </h1>
+
+            <p style="
+                color:#A5B4D4;
+                font-size:15px;
+            ">
+                {subtitle}
+            </p>
+
+        </div>
         """,
         unsafe_allow_html=True
     )
@@ -222,14 +190,19 @@ def show_heading(title, subtitle):
 
 def extract_pdf_text(uploaded_file):
 
-    reader = PdfReader(BytesIO(uploaded_file.getvalue()))
+    reader = PdfReader(
+        BytesIO(uploaded_file.getvalue())
+    )
 
-    text_parts = []
+    pages = []
 
     for page in reader.pages:
-        text_parts.append(page.extract_text() or "")
 
-    return "\n".join(text_parts)
+        pages.append(
+            page.extract_text() or ""
+        )
+
+    return "\n".join(pages)
 
 
 def display_question_paper(paper):
@@ -238,40 +211,65 @@ def display_question_paper(paper):
         f"## {paper.get('title', 'ExamForge AI Question Paper')}"
     )
 
-    st.write(f"**Subject:** {paper.get('subject', 'General')}")
+    st.write(
+        f"**Subject:** {paper.get('subject', 'General')}"
+    )
+
     st.write("**Maximum Marks:** 30")
     st.write("**Time:** 1 Hour")
 
     st.divider()
 
-    st.markdown("### Q.1 Choose the correct alternative. (6 Marks)")
+    # Q1 MCQs
+
+    st.markdown(
+        "### Q.1 Choose the correct alternative. (6 Marks)"
+    )
 
     for index, question in enumerate(
-        paper.get("unit_one", []), 1
+        paper.get("unit_one", [])[:6],
+        1
     ):
 
         st.markdown(
             f"**{index}. {question.get('question', '')}**"
         )
 
-        options = question.get("options", [])
+        for option_index, option in enumerate(
+            question.get("options", [])
+        ):
 
-        for option_index, option in enumerate(options):
-            st.write(f"{chr(65 + option_index)}. {option}")
+            st.write(
+                f"{chr(65 + option_index)}. {option}"
+            )
 
         st.caption("1 Mark")
-        st.write("")
 
-    for section, heading in [
-        ("unit_two", "Q.2 Answer any ONE. (8 Marks)"),
-        ("unit_three", "Q.3 Answer any ONE. (8 Marks)")
-    ]:
+    # Q2 and Q3
+
+    sections = [
+        (
+            "unit_two",
+            "Q.2 Answer any ONE. (8 Marks)"
+        ),
+        (
+            "unit_three",
+            "Q.3 Answer any ONE. (8 Marks)"
+        )
+    ]
+
+    for section_key, heading in sections:
 
         st.markdown(f"### {heading}")
 
-        questions = paper.get(section, [])
+        questions = paper.get(
+            section_key,
+            []
+        )
 
-        for index, question in enumerate(questions):
+        for index, question in enumerate(
+            questions[:2]
+        ):
 
             if index == 1:
                 st.markdown("**OR**")
@@ -284,10 +282,15 @@ def display_question_paper(paper):
                 f"{question.get('marks', 8)} Marks"
             )
 
-    st.markdown("### Q.4 Write short notes on any TWO. (8 Marks)")
+    # Q4
+
+    st.markdown(
+        "### Q.4 Write short notes on any TWO. (8 Marks)"
+    )
 
     for index, question in enumerate(
-        paper.get("q4_short_notes", []), 1
+        paper.get("q4_short_notes", [])[:3],
+        1
     ):
 
         st.markdown(
@@ -305,7 +308,7 @@ if page == "Dashboard":
 
     show_heading(
         "🎓 ExamForge AI",
-        "Your intelligent examination management dashboard"
+        "Your intelligent examination dashboard"
     )
 
     render_dashboard(
@@ -323,64 +326,72 @@ elif page == "Syllabus Analyzer":
 
     show_heading(
         "📚 Syllabus Analyzer",
-        "Upload your syllabus PDF and extract units and topics"
+        "Upload and analyse your syllabus automatically"
     )
 
-    st.markdown(
-        '<div class="glass-panel">',
-        unsafe_allow_html=True
-    )
+    with st.container(border=True):
 
-    uploaded_file = st.file_uploader(
-        "Upload syllabus PDF",
-        type=["pdf"],
-        help="Upload a PDF containing selectable syllabus text."
-    )
-
-    subject = st.text_input(
-        "Subject Name",
-        value="General"
-    )
-
-    if uploaded_file:
-
-        st.success(
-            f"Uploaded: {uploaded_file.name}"
+        subject = st.text_input(
+            "Subject Name",
+            value=st.session_state.subject
         )
 
-        if st.button(
-            "✨ Analyze Syllabus",
-            use_container_width=True
-        ):
+        uploaded_file = st.file_uploader(
+            "Upload syllabus PDF",
+            type=["pdf"]
+        )
 
-            try:
+        if uploaded_file:
 
-                with st.spinner(
-                    "Extracting syllabus and analysing topics..."
-                ):
+            st.success(
+                f"Uploaded: {uploaded_file.name}"
+            )
 
-                    text = extract_pdf_text(uploaded_file)
+            if st.button(
+                "✨ Analyze Syllabus",
+                use_container_width=True
+            ):
 
-                    if not text.strip():
-                        raise ValueError(
-                            "No selectable text found. "
-                            "This PDF may require OCR."
+                try:
+
+                    with st.spinner(
+                        "Analysing syllabus..."
+                    ):
+
+                        text = extract_pdf_text(
+                            uploaded_file
                         )
 
-                    analysis = analyze_syllabus(text)
+                        if not text.strip():
 
-                    st.session_state.analysis = analysis
-                    st.session_state.subject = subject.strip() or "General"
-                    st.session_state.analysis_filename = uploaded_file.name
-                    st.session_state.paper = None
+                            raise ValueError(
+                                "No readable PDF text found. "
+                                "Scanned PDFs require OCR."
+                            )
 
-                st.success("Syllabus analysis completed!")
+                        analysis = analyze_syllabus(text)
 
-            except Exception as error:
+                        st.session_state.analysis = analysis
 
-                st.error(f"Analysis failed: {error}")
+                        st.session_state.subject = (
+                            subject.strip() or "General"
+                        )
 
-    st.markdown("</div>", unsafe_allow_html=True)
+                        st.session_state.analysis_filename = (
+                            uploaded_file.name
+                        )
+
+                        st.session_state.paper = None
+
+                    st.success(
+                        "Syllabus analysis completed!"
+                    )
+
+                except Exception as error:
+
+                    st.error(
+                        f"Analysis failed: {error}"
+                    )
 
     if st.session_state.analysis:
 
@@ -388,32 +399,43 @@ elif page == "Syllabus Analyzer":
 
         st.divider()
 
-        st.subheader("Analysis Results")
+        st.subheader("📊 Analysis Results")
 
         col1, col2, col3 = st.columns(3)
 
-        col1.metric("Units Detected", analysis["total_units"])
-        col2.metric("Topics Extracted", analysis["total_topics"])
-        col3.metric("Total Words", analysis["word_count"])
+        col1.metric(
+            "Units",
+            analysis.get("total_units", 0)
+        )
+
+        col2.metric(
+            "Topics",
+            analysis.get("total_topics", 0)
+        )
+
+        col3.metric(
+            "Words",
+            analysis.get("word_count", 0)
+        )
 
         st.subheader("Unit Details")
 
-        for unit in analysis["units"]:
+        for unit in analysis.get("units", []):
 
             with st.expander(
                 f"{unit['unit']} - {unit['title']}"
             ):
 
-                st.write(unit["content"])
+                st.write(
+                    unit.get("content", "")
+                )
 
-        st.subheader("Important Topics")
-
-        import pandas as pd
-
-        topic_df = pd.DataFrame(analysis["topics"])
+        st.subheader("Extracted Topics")
 
         st.dataframe(
-            topic_df,
+            pd.DataFrame(
+                analysis.get("topics", [])
+            ),
             use_container_width=True,
             hide_index=True
         )
@@ -427,23 +449,16 @@ elif page == "Question Paper Generator":
 
     show_heading(
         "🧠 Question Paper Generator",
-        "Generate a question paper using your analysed syllabus"
+        "Create a 30-mark question paper from your syllabus"
     )
 
     if not st.session_state.analysis:
 
         st.warning(
-            "Please analyse a syllabus PDF before generating a paper."
+            "Please upload and analyse your syllabus first."
         )
-
-        st.info("Open Syllabus Analyzer from the sidebar.")
 
     else:
-
-        st.markdown(
-            '<div class="glass-panel">',
-            unsafe_allow_html=True
-        )
 
         subject = st.text_input(
             "Subject",
@@ -451,10 +466,15 @@ elif page == "Question Paper Generator":
             key="generator_subject"
         )
 
-        st.info(
-            "Selected pattern: 30 Marks | "
-            "6 MCQs + Q2 + Q3 + Q4"
-        )
+        st.markdown("""
+        **Selected examination pattern**
+
+        - Q1: 6 MCQs × 1 mark
+        - Q2: 8 marks with OR
+        - Q3: 8 marks with OR
+        - Q4: 3 short notes, attempt any 2
+        - Total: 30 marks
+        """)
 
         if st.button(
             "🚀 Generate Question Paper",
@@ -464,7 +484,7 @@ elif page == "Question Paper Generator":
             try:
 
                 with st.spinner(
-                    "Generating your question paper..."
+                    "Generating question paper..."
                 ):
 
                     paper = generate_question_paper(
@@ -473,29 +493,34 @@ elif page == "Question Paper Generator":
                     )
 
                     paper["subject"] = subject
+
                     paper["total_units"] = (
-                        st.session_state.analysis["total_units"]
+                        st.session_state.analysis.get(
+                            "total_units",
+                            0
+                        )
                     )
 
                     paper_id = save_paper(
                         paper,
-                        subject=subject
+                        subject
                     )
 
                     st.session_state.paper = paper
-                    st.session_state.generated_paper_id = paper_id
+
+                    st.session_state.generated_paper_id = (
+                        paper_id
+                    )
 
                 st.success(
-                    f"Question paper generated! Paper ID: {paper_id}"
+                    f"Paper generated successfully! ID: {paper_id}"
                 )
 
             except Exception as error:
 
                 st.error(
-                    f"Question generation failed: {error}"
+                    f"Generation failed: {error}"
                 )
-
-        st.markdown("</div>", unsafe_allow_html=True)
 
         if st.session_state.paper:
 
@@ -510,7 +535,7 @@ elif page == "Question Paper Generator":
             )
 
             st.download_button(
-                label="📥 Download Question Paper PDF",
+                "📥 Download Question Paper PDF",
                 data=pdf_data,
                 file_name="ExamForge_AI_Question_Paper.pdf",
                 mime="application/pdf",
@@ -526,25 +551,26 @@ elif page == "Previous Papers":
 
     show_heading(
         "📄 Previous Papers",
-        "View and download previously generated question papers"
+        "Your saved question paper collection"
     )
 
     history = get_paper_history(100)
 
     if not history:
 
-        st.info("No previous papers available.")
+        st.info("No saved papers found.")
 
     else:
 
         st.dataframe(
-            history,
+            pd.DataFrame(history),
             use_container_width=True,
             hide_index=True
         )
 
         paper_ids = [
-            item["id"] for item in history
+            item["id"]
+            for item in history
         ]
 
         selected_id = st.selectbox(
@@ -553,8 +579,7 @@ elif page == "Previous Papers":
         )
 
         if st.button(
-            "View Selected Paper",
-            use_container_width=True
+            "View Selected Paper"
         ):
 
             selected_paper = get_paper_by_id(
@@ -564,7 +589,6 @@ elif page == "Previous Papers":
             if selected_paper:
 
                 st.session_state.paper = selected_paper
-                st.success("Paper loaded successfully.")
 
         if st.session_state.paper:
 
@@ -594,7 +618,7 @@ elif page == "Admin Analytics":
 
     show_heading(
         "📊 Admin Analytics",
-        "Question paper generation statistics and insights"
+        "Platform statistics and performance"
     )
 
     render_dashboard(
@@ -620,39 +644,33 @@ elif page == "About":
 
     ## 🎓 ExamForge AI
 
-    ExamForge AI is a syllabus-based question paper
-    generation platform.
+    A syllabus-based question paper generation platform.
 
-    ### Main Features
+    ### Features
 
     - PDF syllabus extraction
-    - Unit and topic detection
-    - Topic importance analysis
-    - Automatic question paper generation
-    - 30-mark sample examination pattern
-    - PDF question paper export
+    - Automatic unit and topic analysis
+    - TF-IDF topic importance scoring
+    - Question paper generation
+    - 30-mark examination pattern
+    - PDF export
     - Previous paper history
-    - Admin analytics dashboard
-    - Premium glassmorphism interface
+    - Dashboard analytics
+    - Premium glass user interface
 
-    ### Technology Stack
+    ### Technologies
 
-    - Python
-    - Streamlit
-    - NLP and TF-IDF
-    - Scikit-learn
-    - SQLite
-    - Plotly
-    - ReportLab
+    Python, Streamlit, NLP, Scikit-learn,
+    SQLite, Plotly and ReportLab.
 
-    **Note:** Current question generation uses topic-based
-    templates and random selection. It is not a verified
-    prediction of actual examination questions.
+    **Note:** The current question generator uses
+    topic-based templates and random selection.
+    It does not guarantee actual exam predictions.
 
     </div>
     """, unsafe_allow_html=True)
 
 
 # ==========================================
-# END
+# END OF APPLICATION
 # ==========================================
