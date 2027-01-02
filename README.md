@@ -1,72 +1,104 @@
 # 🎓 ExamForge AI
-DEMO LINK : https://quation-gen-bbfxaes3uqxqvhkqmz5pwu.streamlit.app/
-### AI-Powered Syllabus Analysis & Question Generator
+### Smart Question Paper Generator
 
-ExamForge AI is an intelligent educational platform
-that analyzes syllabus PDFs and generates important
-examination questions using NLP.
+ExamForge AI is an automated syllabus analysis and question paper generation platform built using Python and Streamlit.
 
 ## 🚀 Features
 
-- Upload syllabus PDF
+- Admin login system
+- PDF syllabus upload
 - Automatic syllabus text extraction
-- Unit and topic identification
-- NLP-based topic importance scoring
-- Generate exactly 7 questions
-- 5-mark and 10-mark question selection
-- Unit-wise and mixed question generation
-- Interactive analytics dashboard
-- Topic importance charts
-- Editable question bank
-- Download question papers as PDF
-- Save question paper history
+- NLP-based topic analysis
+- Topic importance scoring
+- Unit-wise question generation
+- Multiple-choice questions with four options
+- 5-mark and 10-mark descriptive questions
+- Downloadable question paper PDF
+- Previous question paper history
+- Admin analytics dashboard
+- Interactive Plotly charts
+- Modern glassmorphism UI
 
-## 🛠 Technology Stack
+## 🧠 Question Generation Pattern
+
+| Unit | Question Type | Quantity |
+|---|---|---:|
+| Unit I | MCQ | 6 |
+| Unit II | 10-mark questions | 2 |
+| Unit III | 5-mark questions | 3 |
+
+Unit III contains two compulsory questions and one optional question.
+
+## 🛠️ Technologies Used
 
 - Python
 - Streamlit
+- HTML
+- CSS
 - Scikit-learn
-- Pandas
 - NumPy
+- Pandas
 - Plotly
+- SQLite
 - ReportLab
 - PyPDF
-- SQLite
 
 ## 📂 Project Structure
 
+```text
 ExamForge-AI/
-
-- app.py
-- analyzer.py
-- question_generator.py
-- pdf_export.py
-- database.py
-- requirements.txt
-- README.md
-- .streamlit/config.toml
+│
+├── app.py
+├── analyzer.py
+├── question_generator.py
+├── pdf_export.py
+├── database.py
+├── auth.py
+├── dashboard.py
+├── requirements.txt
+├── README.md
+│
+└── .streamlit/
+    └── config.toml
+```
 
 ## ▶️ Run Locally
 
 Install dependencies:
 
+```bash
 pip install -r requirements.txt
+```
 
-Start application:
+Start the application:
 
+```bash
 streamlit run app.py
+```
 
-## 🌐 Deployment
+## 🔐 Demo Login
 
-Hosted using Streamlit Community Cloud.
+Username: laksh
 
-## 🎯 Project Objective
+Password: laksh
 
-To help students analyze academic syllabi
-and identify important examination topics
-through automated NLP-based analysis.
+Change the default credentials before using the application beyond testing.
 
-## ⚠️ Disclaimer
+## ☁️ Deployment
 
-Generated questions are estimated practice
-questions, not guaranteed examination questions.
+Deploy using Streamlit Community Cloud.
+
+Main file: `app.py`
+
+## ⚠️ Project Limitations
+
+- Uses NLP-based topic extraction and templates, not a trained generative AI model.
+- Importance scores are heuristic estimates, not verified exam predictions.
+- Scanned PDFs requiring OCR are not supported.
+- SQLite storage on Streamlit Cloud may not be persistent.
+
+## 👨‍💻 Project
+
+**ExamForge AI – Smart Question Paper Generator**
+
+Developed using Python and Streamlit.
