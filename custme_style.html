@@ -1,0 +1,307 @@
+<style>
+
+/* =================================
+   EXAMFORGE AI - PREMIUM GLASS UI
+================================= */
+
+:root {
+    --bg: #080D20;
+    --glass: rgba(255,255,255,0.065);
+    --border: rgba(255,255,255,0.15);
+    --cyan: #22D3EE;
+    --purple: #A78BFA;
+}
+
+/* Main background */
+
+.stApp {
+    background:
+        radial-gradient(
+            circle at 10% 15%,
+            rgba(124,58,237,0.27),
+            transparent 35%
+        ),
+        radial-gradient(
+            circle at 90% 80%,
+            rgba(6,182,212,0.20),
+            transparent 35%
+        ),
+        linear-gradient(
+            135deg,
+            #080D20,
+            #111936,
+            #080D20
+        );
+
+    color: #F8FAFC;
+    background-attachment: fixed;
+}
+
+/* Main content */
+
+.main .block-container {
+    max-width: 1450px;
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+}
+
+/* Glass panels */
+
+div[data-testid="stVerticalBlockBorderWrapper"] {
+    background: var(--glass);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    backdrop-filter: blur(18px);
+    box-shadow: 0 12px 35px rgba(0,0,0,0.20);
+}
+
+/* Metric cards */
+
+div[data-testid="stMetric"] {
+    background: rgba(255,255,255,0.055);
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 18px;
+    padding: 20px;
+    backdrop-filter: blur(15px);
+    transition: all 0.3s ease;
+}
+
+div[data-testid="stMetric"]:hover {
+    transform: translateY(-5px);
+    border-color: var(--cyan);
+    box-shadow: 0 10px 28px rgba(34,211,238,0.16);
+}
+
+div[data-testid="stMetricLabel"] {
+    color: #B8C5E0;
+}
+
+div[data-testid="stMetricValue"] {
+    color: white;
+    font-weight: 800;
+}
+
+/* Headings */
+
+h1, h2, h3 {
+    color: #F8FAFC !important;
+    letter-spacing: -0.5px;
+}
+
+h1 {
+    background: linear-gradient(
+        90deg,
+        #FFFFFF,
+        #A78BFA,
+        #22D3EE
+    );
+
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+/* Premium 3D-inspired buttons */
+
+.stButton > button,
+.stDownloadButton > button {
+    background: linear-gradient(
+        135deg,
+        #9333EA,
+        #4F46E5,
+        #0891B2
+    );
+
+    color: white !important;
+    border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 13px;
+    padding: 11px 22px;
+
+    font-weight: 750;
+    letter-spacing: 0.3px;
+
+    box-shadow:
+        0 5px 0 #312E81,
+        0 10px 25px rgba(79,70,229,0.25);
+
+    transition: all 0.25s ease;
+}
+
+.stButton > button:hover,
+.stDownloadButton > button:hover {
+    transform: translateY(-3px);
+
+    box-shadow:
+        0 7px 0 #312E81,
+        0 15px 30px rgba(34,211,238,0.28);
+
+    border-color: var(--cyan);
+}
+
+/* Button pressed */
+
+.stButton > button:active,
+.stDownloadButton > button:active {
+    transform: translateY(3px);
+    box-shadow: 0 2px 0 #312E81;
+}
+
+/* Sidebar */
+
+section[data-testid="stSidebar"] {
+    background: linear-gradient(
+        180deg,
+        #11172E,
+        #211B48,
+        #10172C
+    );
+
+    border-right: 1px solid rgba(167,139,250,0.2);
+}
+
+section[data-testid="stSidebar"] p {
+    color: #D7E1F5;
+}
+
+/* Sidebar navigation */
+
+section[data-testid="stSidebar"]
+div[role="radiogroup"] label {
+    background: rgba(255,255,255,0.035);
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 8px 12px;
+    margin-bottom: 5px;
+    transition: 0.2s ease;
+}
+
+section[data-testid="stSidebar"]
+div[role="radiogroup"] label:hover {
+    background: rgba(124,58,237,0.20);
+    border-color: rgba(167,139,250,0.4);
+}
+
+/* Text input */
+
+.stTextInput input,
+.stNumberInput input,
+.stTextArea textarea {
+    background: rgba(255,255,255,0.06) !important;
+    color: white !important;
+    border: 1px solid rgba(255,255,255,0.18) !important;
+    border-radius: 12px !important;
+}
+
+/* Select box */
+
+div[data-baseweb="select"] > div {
+    background: rgba(255,255,255,0.06);
+    border-radius: 12px;
+    border-color: rgba(255,255,255,0.16);
+}
+
+/* File uploader */
+
+[data-testid="stFileUploader"] {
+    background: rgba(255,255,255,0.045);
+    border: 1px dashed rgba(34,211,238,0.55);
+    border-radius: 17px;
+    padding: 15px;
+    transition: 0.25s ease;
+}
+
+[data-testid="stFileUploader"]:hover {
+    border-color: #A78BFA;
+    box-shadow: 0 0 20px rgba(124,58,237,0.15);
+}
+
+/* Expanders */
+
+div[data-testid="stExpander"] {
+    background: rgba(255,255,255,0.045);
+    border: 1px solid rgba(255,255,255,0.13);
+    border-radius: 14px;
+    overflow: hidden;
+}
+
+/* Data tables */
+
+[data-testid="stDataFrame"] {
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 14px;
+    overflow: hidden;
+}
+
+/* Alerts */
+
+div[data-testid="stAlert"] {
+    border-radius: 13px;
+    backdrop-filter: blur(12px);
+}
+
+/* Charts */
+
+[data-testid="stPlotlyChart"] {
+    background: rgba(255,255,255,0.035);
+    border: 1px solid rgba(255,255,255,0.10);
+    border-radius: 17px;
+    padding: 8px;
+}
+
+/* Animated glow */
+
+@keyframes floatingGlow {
+    0%, 100% {
+        opacity: 0.45;
+    }
+
+    50% {
+        opacity: 0.85;
+    }
+}
+
+/* Smooth appearance */
+
+.stApp,
+.stButton,
+.stDownloadButton {
+    animation: floatingGlow 5s ease-in-out infinite;
+}
+
+/* Scrollbar */
+
+::-webkit-scrollbar {
+    width: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: #080D20;
+}
+
+::-webkit-scrollbar-thumb {
+    background: linear-gradient(
+        #7C3AED,
+        #06B6D4
+    );
+
+    border-radius: 10px;
+}
+
+/* Mobile responsive */
+
+@media(max-width: 768px) {
+
+    .main .block-container {
+        padding-left: 1rem;
+        padding-right: 1rem;
+    }
+
+    h1 {
+        font-size: 28px !important;
+    }
+
+    div[data-testid="stMetric"] {
+        padding: 12px;
+    }
+}
+
+</style>
