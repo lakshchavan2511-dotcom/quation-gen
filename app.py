@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
-import plotly.express as px\nfrom ui import apply_glass_theme, render_hero
+import plotly.express as px
+from ui import apply_glass_theme, render_hero
 
 from pypdf import PdfReader
 
@@ -24,6 +25,8 @@ st.set_page_config(
     page_icon="🎓",
     layout="wide"
 )
+
+apply_glass_theme()
 
 
 # CUSTOM DESIGN
@@ -95,6 +98,8 @@ def read_pdf(uploaded_file):
 
 
 # HEADER
+
+render_hero()
 
 st.markdown(
     '<div class="main-title">🎓 ExamForge AI</div>',
