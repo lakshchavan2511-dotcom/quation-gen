@@ -4,263 +4,306 @@ import plotly.express as px
 
 
 def load_dashboard_css():
-    st.markdown("""
-    <style>
-    .stApp {
-        background:
-        radial-gradient(circle at 10% 10%,
-        #242052 0%, transparent 35%),
-        radial-gradient(circle at 90% 90%,
-        #102d50 0%, transparent 35%),
-        #080d1b;
-        color: #f8fafc;
-    }
+    """Load modern glassmorphism dashboard styling."""
 
-    .glass-card {
-        background: rgba(255,255,255,0.075);
-        border: 1px solid rgba(255,255,255,0.15);
-        border-radius: 18px;
-        padding: 22px;
-        backdrop-filter: blur(16px);
-        box-shadow: 0 10px 30px rgba(0,0,0,0.25);
-        margin-bottom: 15px;
-        transition: 0.3s ease;
-    }
+    st.markdown(
+        """
+        <style>
+        .stApp {
+            background:
+                radial-gradient(
+                    circle at top left,
+                    #202b55 0%,
+                    #0b1020 45%,
+                    #080b16 100%
+                );
+        }
 
-    .glass-card:hover {
-        transform: translateY(-4px);
-        border-color: #8b5cf6;
-        box-shadow: 0 15px 35px rgba(139,92,246,0.2);
-    }
+        .glass-card {
+            background: rgba(255,255,255,0.07);
+            border: 1px solid rgba(255,255,255,0.13);
+            border-radius: 18px;
+            padding: 22px;
+            backdrop-filter: blur(16px);
+            box-shadow: 0 8px 30px rgba(0,0,0,0.20);
+            transition: all 0.3s ease;
+        }
 
-    .hero-title {
-        font-size: 35px;
-        font-weight: 850;
-        background: linear-gradient(90deg,#a78bfa,#38bdf8);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-    }
+        .glass-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 14px 35px rgba(80,100,200,0.20);
+        }
 
-    .metric-label {
-        color: #a5b4fc;
-        font-size: 13px;
-    }
+        .hero-title {
+            font-size: 34px;
+            font-weight: 800;
+            color: #ffffff;
+            margin-bottom: 5px;
+        }
 
-    .metric-value {
-        color: #ffffff;
-        font-size: 30px;
-        font-weight: 800;
-    }
+        .hero-subtitle {
+            color: #aebbd8;
+            font-size: 15px;
+        }
 
-    .section-title {
-        color: #c4b5fd;
-        font-size: 21px;
-        font-weight: 750;
-        margin-top: 20px;
-    }
+        .metric-label {
+            color: #b9c4df;
+            font-size: 13px;
+        }
 
-    </style>
-    """, unsafe_allow_html=True)
+        .metric-value {
+            font-size: 30px;
+            font-weight: 800;
+            color: #ffffff;
+        }
+
+        .section-title {
+            font-size: 21px;
+            font-weight: 700;
+            color: #ffffff;
+            margin-top: 22px;
+        }
+
+        div[data-testid="stMetric"] {
+            background: rgba(255,255,255,0.06);
+            border: 1px solid rgba(255,255,255,0.10);
+            padding: 15px;
+            border-radius: 15px;
+        }
+
+        div[data-testid="stPlotlyChart"] {
+            background: rgba(255,255,255,0.04);
+            border-radius: 15px;
+            padding: 8px;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True
+    )
 
 
-def metric_card(label, value, description=""):
-    st.markdown(f"""
-    <div class="glass-card">
-        <div class="metric-label">{label}</div>
-        <div class="metric-value">{value}</div>
-        <div style="color:#94a3b8;font-size:12px;">
-            {description}
+def metric_card(label, value, icon):
+    """Display an attractive dashboard metric."""
+
+    st.markdown(
+        f"""
+        <div class="glass-card">
+            <div style="font-size:25px">{icon}</div>
+            <div class="metric-label">{label}</div>
+            <div class="metric-value">{value}</div>
         </div>
-    </div>
-    """, unsafe_allow_html=True)
+        """,
+        unsafe_allow_html=True
+    )
 
 
 def render_dashboard(analysis=None, stats=None, history=None):
-
-    load_dashboard_css()
+    """Render complete ExamForge AI dashboard."""
 
     stats = stats or {}
     history = history or []
 
     st.markdown(
-        '<div class="hero-title">EXAMFORGE AI</div>',
+        """
+        <div class="hero-title">
+            🎓 ExamForge AI
+        </div>
+        <div class="hero-subtitle">
+            Smart Question Paper Generator
+            | College Examination Pattern
+        </div>
+        """,
         unsafe_allow_html=True
     )
 
-    st.caption(
-        "Smart Question Paper Generator | Admin Analytics"
+    st.markdown(" ")
+
+    total_papers = stats.get("total_papers", 0)
+    total_questions = stats.get("total_questions", 0)
+
+    total_units = (
+        analysis.get("total_units", 0)
+        if analysis else 0
     )
 
-    st.markdown(
-        '<div class="section-title">Overview Analytics</div>',
-        unsafe_allow_html=True
-    )
-
-    col1, col2, col3, col4 = st.columns(4)
+    col1, col2, col3 = st.columns(3)
 
     with col1:
         metric_card(
-            "TOTAL PAPERS",
-            stats.get("total_papers", 0),
-            "Papers generated"
+            "Papers Generated",
+            total_papers,
+            "📄"
         )
 
     with col2:
         metric_card(
-            "TOTAL QUESTIONS",
-            stats.get("total_questions", 0),
-            "Questions generated"
+            "Questions Generated",
+            total_questions,
+            "📝"
         )
 
     with col3:
         metric_card(
-            "TOTAL SUBJECTS",
-            stats.get("total_subjects", 0),
-            "Subjects analysed"
-        )
-
-    with col4:
-        metric_card(
-            "SYLLABUS UNITS",
-            analysis.get("total_units", 0) if analysis else 0,
-            "Currently uploaded syllabus"
+            "Syllabus Units",
+            total_units,
+            "📚"
         )
 
     st.markdown(
-        '<div class="section-title">Generation Analytics</div>',
+        '<div class="section-title">📊 Analytics Overview</div>',
         unsafe_allow_html=True
     )
 
-    left, right = st.columns(2)
+    daily_activity = stats.get("daily_activity", [])
 
-    daily = stats.get("daily_activity", [])
+    if daily_activity:
 
-    with left:
-        st.markdown(
-            '<div class="glass-card">Daily Paper Generation</div>',
-            unsafe_allow_html=True
+        daily_df = pd.DataFrame(daily_activity)
+
+        daily_df["day"] = pd.to_datetime(
+            daily_df["day"]
         )
 
-        if daily:
-            df = pd.DataFrame(daily)
-
-            fig = px.bar(
-                df,
-                x="date",
-                y="paper_count",
-                title="Papers generated per day",
-                template="plotly_dark"
-            )
-
-            fig.update_layout(
-                paper_bgcolor="rgba(0,0,0,0)",
-                plot_bgcolor="rgba(0,0,0,0)",
-                margin=dict(l=10, r=10, t=50, b=10)
-            )
-
-            st.plotly_chart(fig, use_container_width=True)
-
-        else:
-            st.info("No generation activity available yet.")
-
-    with right:
-        st.markdown(
-            '<div class="glass-card">Subject Analytics</div>',
-            unsafe_allow_html=True
+        figure = px.bar(
+            daily_df,
+            x="day",
+            y="paper_count",
+            title="Daily Paper Generation",
+            labels={
+                "day": "Date",
+                "paper_count": "Papers"
+            }
         )
 
-        subjects = stats.get("subject_stats", [])
+        figure.update_layout(
+            template="plotly_dark",
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            margin=dict(l=20, r=20, t=50, b=20)
+        )
 
-        if subjects:
-            df = pd.DataFrame(subjects)
+        st.plotly_chart(
+            figure,
+            use_container_width=True
+        )
 
-            fig = px.pie(
-                df,
-                names="subject",
-                values="paper_count",
-                hole=0.55,
-                title="Subject-wise paper generation",
-                template="plotly_dark"
-            )
+    else:
 
-            fig.update_layout(
-                paper_bgcolor="rgba(0,0,0,0)",
-                margin=dict(l=10, r=10, t=50, b=10)
-            )
+        st.info(
+            "Generate your first question paper "
+            "to see daily analytics."
+        )
 
-            st.plotly_chart(fig, use_container_width=True)
+    subject_stats = stats.get("subject_stats", [])
 
-        else:
-            st.info("Subject statistics will appear here.")
+    if subject_stats:
+
+        subject_df = pd.DataFrame(subject_stats)
+
+        figure = px.pie(
+            subject_df,
+            names="subject",
+            values="paper_count",
+            title="Subject-wise Paper Generation",
+            hole=0.45
+        )
+
+        figure.update_layout(
+            template="plotly_dark",
+            paper_bgcolor="rgba(0,0,0,0)",
+            margin=dict(l=20, r=20, t=50, b=20)
+        )
+
+        st.plotly_chart(
+            figure,
+            use_container_width=True
+        )
 
     st.markdown(
-        '<div class="section-title">Syllabus Intelligence</div>',
+        '<div class="section-title">⭐ Syllabus Topic Analysis</div>',
         unsafe_allow_html=True
     )
 
     if analysis and analysis.get("topics"):
 
-        topic_df = pd.DataFrame(analysis["topics"])
+        topic_df = pd.DataFrame(
+            analysis["topics"]
+        )
 
-        col1, col2 = st.columns(2)
+        topic_df = topic_df.sort_values(
+            "importance",
+            ascending=False
+        ).head(10)
 
-        with col1:
-            st.metric(
-                "Detected Topics",
-                analysis.get("total_topics", 0)
-            )
-
-            st.metric(
-                "Total Words",
-                analysis.get("word_count", 0)
-            )
-
-        with col2:
-            st.metric(
-                "Average Importance Score",
-                f"{analysis.get('average_importance', 0)}%"
-            )
-
-        fig = px.bar(
-            topic_df.head(12),
+        figure = px.bar(
+            topic_df,
             x="importance",
             y="topic",
             color="unit",
             orientation="h",
-            title="Top 12 topic importance scores",
-            template="plotly_dark"
+            title="Top 10 Topic Importance Scores",
+            labels={
+                "importance": "Relative Score",
+                "topic": "Topic"
+            }
         )
 
-        fig.update_layout(
+        figure.update_layout(
+            template="plotly_dark",
             paper_bgcolor="rgba(0,0,0,0)",
             plot_bgcolor="rgba(0,0,0,0)",
-            yaxis={"categoryorder": "total ascending"}
+            yaxis={"categoryorder": "total ascending"},
+            margin=dict(l=20, r=20, t=50, b=20)
         )
 
-        st.plotly_chart(fig, use_container_width=True)
-
-        st.dataframe(
-            topic_df,
-            use_container_width=True,
-            hide_index=True
+        st.plotly_chart(
+            figure,
+            use_container_width=True
         )
 
     else:
+
         st.info(
-            "Upload a syllabus PDF to view topic intelligence."
+            "Upload and analyse a syllabus to view "
+            "topic importance analytics."
         )
 
     st.markdown(
-        '<div class="section-title">Recent Question Papers</div>',
+        '<div class="section-title">📂 Recent Papers</div>',
         unsafe_allow_html=True
     )
 
     if history:
+
         history_df = pd.DataFrame(history)
+
+        visible_columns = [
+            column
+            for column in [
+                "id",
+                "subject",
+                "total_questions",
+                "total_marks",
+                "created_at"
+            ]
+            if column in history_df.columns
+        ]
+
         st.dataframe(
-            history_df,
+            history_df[visible_columns],
             use_container_width=True,
             hide_index=True
         )
+
     else:
-        st.info("No previous question papers found.")
+
+        st.info(
+            "No previous question papers available."
+        )
+
+    st.markdown("---")
+
+    st.caption(
+        "ExamForge AI | Syllabus-based practice "
+        "question paper generation | 30-mark pattern"
+    )
