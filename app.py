@@ -415,11 +415,11 @@ elif page == "Question Generator":
                 )
 
             st.info(
-                "Exactly 7 questions will be generated."
+                f"{total_questions} questions will be generated. Review and edit them before exporting."
             )
 
         if st.button(
-            "✨ Generate 7 Questions",
+            "✨ Generate Question Paper",
             use_container_width=True
         ):
 
