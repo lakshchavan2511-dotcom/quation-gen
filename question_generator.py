@@ -1,106 +1,134 @@
-QUESTION_TEMPLATES = {
-    5: [
-        "Explain {topic} with a suitable example.",
-        "Write a short note on {topic}.",
-        "Describe the main features of {topic}.",
-        "Explain the importance and applications of {topic}.",
-        "Discuss the advantages and limitations of {topic}.",
-        "What is {topic}? Explain its key concepts.",
-        "Differentiate between the important concepts related to {topic}."
-    ],
+import re
+from collections import Counter
 
-    10: [
-        "Explain {topic} in detail with a suitable example and diagram.",
-        "Discuss the concepts, working and applications of {topic}.",
-        "Describe the architecture and working principles of {topic}.",
-        "Explain {topic} with its features, advantages and limitations.",
-        "Discuss the different methods and techniques related to {topic}.",
-        "Analyze the importance and practical applications of {topic}.",
-        "Explain the complete process of {topic} with suitable examples."
-    ]
-}
+import numpy as np
+from sklearn.feature_extraction.text import TfidfVectorizer
 
 
-def generate_questions(
-    analysis,
-    marks=10,
-    mode="Mixed",
-    selected_unit=None,
-    total_questions=7
-):
+def clean_text(text):
+    text = re.sub(r"\s+", " ", text)
+    text = re.sub(r"[^\w\s.,:;()/-]", " ", text)
+    return text.strip()
 
-    if marks not in [5, 10]:
-        raise ValueError("Marks must be 5 or 10.")
 
-    topics = analysis.get("topics", [])
+def extract_units(text):
+    pattern = re.compile(
+        r"(?im)^\s*(?:UNIT|MODULE|CHAPTER)\s*[-:]?\s*"
+        r"([IVXLCDM]+|\d+)\s*[-:–.]?\s*(.*?)\s*$"
+    )
 
-    if mode == "Unit-wise" and selected_unit:
+    matches = list(pattern.finditer(text))
+    units = []
+
+    if not matches:
+        return [{
+            "unit": "General Syllabus",
+            "content": text.strip()
+        }]
+
+    for i, match in enumerate(matches):
+        start = match.end()
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+
+        heading = match.group(2).strip()
+        content = text[start:end].strip()
+
+        units.append({
+            "unit": f"Unit {match.group(1)}: {heading}",
+            "content": content
+        })
+
+    return units
+
+
+def extract_topics(text):
+    topics = []
+
+    for line in text.splitlines():
+        line = line.strip(" •-*–\t")
+        if not line:
+            continue
+
+        parts = re.split(r"[;,\n]", line)
+
+        for part in parts:
+            part = part.strip()
+            if len(part.split()) >= 2 and len(part) < 120:
+                topics.append(part)
+
+    if not topics:
         topics = [
-            item for item in topics
-            if item["unit"] == selected_unit
+            sentence.strip()
+            for sentence in re.split(r"[.!?]", text)
+            if len(sentence.split()) >= 3
         ]
 
-    topics = sorted(
-        topics,
+    return list(dict.fromkeys(topics))
+
+
+def analyze_syllabus(text):
+    text = clean_text(text)
+
+    units = extract_units(text)
+    all_topics = []
+
+    for unit in units:
+        topics = extract_topics(unit["content"])
+
+        for topic in topics:
+            all_topics.append({
+                "unit": unit["unit"],
+                "topic": topic
+            })
+
+    topic_texts = [item["topic"] for item in all_topics]
+
+    if topic_texts:
+        vectorizer = TfidfVectorizer(
+            stop_words="english",
+            ngram_range=(1, 2)
+        )
+
+        try:
+            matrix = vectorizer.fit_transform(topic_texts)
+            scores = np.asarray(matrix.sum(axis=1)).ravel()
+
+            maximum = scores.max() if scores.size else 0
+
+            if maximum > 0:
+                scores = scores / maximum * 100
+
+        except ValueError:
+            scores = np.ones(len(topic_texts)) * 50
+    else:
+        scores = []
+
+    topics_result = []
+
+    for item, score in zip(all_topics, scores):
+        topics_result.append({
+            "unit": item["unit"],
+            "topic": item["topic"],
+            "importance": round(float(score), 2)
+        })
+
+    topics_result.sort(
         key=lambda x: x["importance"],
         reverse=True
     )
 
-    if not topics:
-        return []
-
-    templates = QUESTION_TEMPLATES[marks]
-
-    questions = []
-    used = set()
-
-    for index in range(total_questions):
-
-        topic_data = topics[index % len(topics)]
-
-        topic = topic_data["topic"]
-
-        template = templates[index % len(templates)]
-
-        question = template.format(topic=topic)
-
-        if question in used:
-            continue
-
-        used.add(question)
-
-        questions.append({
-            "Rank": len(questions) + 1,
-            "Unit": topic_data["unit"],
-            "Question": question,
-            "Marks": marks,
-            "Importance Score": topic_data["importance"],
-            "Topic": topic,
-            "Selection": "Recommended"
-        })
-
-    return questions
-
-
-def calculate_question_weightage(questions):
-
-    if not questions:
-        return {
-            "total_marks": 0,
-            "average_importance": 0
-        }
-
-    total_marks = sum(
-        q["Marks"] for q in questions
-    )
-
-    average_importance = sum(
-        q["Importance Score"] for q in questions
-    ) / len(questions)
-
     return {
-        "total_marks": total_marks,
-        "average_importance": round(
-            average_importance, 2
+        "units": units,
+        "topics": topics_result,
+        "total_units": len(units),
+        "total_topics": len(topics_result),
+        "word_count": len(text.split()),
+        "average_importance": (
+            round(
+                sum(x["importance"] for x in topics_result)
+                / len(topics_result),
+                2
+            )
+            if topics_result else 0
         )
     }
