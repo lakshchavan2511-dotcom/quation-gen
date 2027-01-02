@@ -1,200 +1,173 @@
 import sqlite3
 import json
 from pathlib import Path
-from datetime import datetime, date
+from datetime import datetime
 
-
-# Database stored beside this Python file
-BASE_DIR = Path(__file__).resolve().parent
-DATABASE_PATH = BASE_DIR / "examforge.db"
+DB_PATH = Path(__file__).resolve().parent / "examforge.db"
 
 
 def get_connection():
-    """Create SQLite database connection."""
-    connection = sqlite3.connect(
-        DATABASE_PATH,
-        timeout=30
-    )
-
-    connection.row_factory = sqlite3.Row
-
-    return connection
+    return sqlite3.connect(DB_PATH)
 
 
 def initialize_database():
-    """Create database tables if they do not exist."""
+    conn = get_connection()
+    cursor = conn.cursor()
 
-    with get_connection() as connection:
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS papers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT,
+            subject TEXT,
+            total_questions INTEGER DEFAULT 0,
+            total_units INTEGER DEFAULT 0,
+            total_marks INTEGER DEFAULT 30,
+            paper_json TEXT,
+            created_at TEXT
+        )
+    """)
 
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS papers (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                title TEXT NOT NULL,
-                subject TEXT NOT NULL,
-                total_questions INTEGER DEFAULT 0,
-                total_units INTEGER DEFAULT 0,
-                total_marks INTEGER DEFAULT 30,
-                paper_json TEXT NOT NULL,
-                created_at TEXT NOT NULL
+    # Add columns if an older database already exists.
+    cursor.execute("PRAGMA table_info(papers)")
+    existing_columns = {
+        column[1] for column in cursor.fetchall()
+    }
+
+    migrations = {
+        "total_questions": "INTEGER DEFAULT 0",
+        "total_units": "INTEGER DEFAULT 0",
+        "total_marks": "INTEGER DEFAULT 30",
+        "paper_json": "TEXT",
+        "created_at": "TEXT"
+    }
+
+    for column_name, column_type in migrations.items():
+        if column_name not in existing_columns:
+            cursor.execute(
+                f"ALTER TABLE papers ADD COLUMN {column_name} {column_type}"
             )
-        """)
 
-        connection.commit()
+    conn.commit()
+    conn.close()
 
 
 def save_paper(paper, subject="General"):
-    """Save generated question paper and return its ID."""
-
-    if not isinstance(paper, dict):
-        raise ValueError("Paper must be a dictionary.")
-
-    paper_json = json.dumps(
-        paper,
-        ensure_ascii=False
-    )
+    initialize_database()
 
     statistics = paper.get("statistics", {})
+    total_questions = statistics.get("total_questions", 0)
+    total_marks = statistics.get("total_marks", 30)
 
-    title = paper.get(
-        "title",
-        "ExamForge AI Question Paper"
-    )
+    conn = get_connection()
+    cursor = conn.cursor()
 
-    total_questions = statistics.get(
-        "total_questions",
-        0
-    )
-
-    created_at = datetime.now().strftime(
-        "%Y-%m-%d %H:%M:%S"
-    )
-
-    with get_connection() as connection:
-
-        cursor = connection.execute(
-            """
-            INSERT INTO papers (
-                title,
-                subject,
-                total_questions,
-                total_units,
-                total_marks,
-                paper_json,
-                created_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                title,
-                subject,
-                total_questions,
-                3,
-                30,
-                paper_json,
-                created_at
-            )
+    cursor.execute("""
+        INSERT INTO papers (
+            title,
+            subject,
+            total_questions,
+            total_units,
+            total_marks,
+            paper_json,
+            created_at
         )
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    """, (
+        paper.get("title", "ExamForge AI Question Paper"),
+        subject,
+        total_questions,
+        paper.get("total_units", 0),
+        total_marks,
+        json.dumps(paper),
+        datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    ))
 
-        connection.commit()
+    paper_id = cursor.lastrowid
+    conn.commit()
+    conn.close()
 
-        return cursor.lastrowid
+    return paper_id
 
 
 def get_paper_history(limit=100):
-    """Return recent question papers as dictionaries."""
+    initialize_database()
 
-    with get_connection() as connection:
+    conn = get_connection()
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
 
-        rows = connection.execute(
-            """
-            SELECT
-                id,
-                title,
-                subject,
-                total_questions,
-                total_units,
-                total_marks,
-                created_at
-            FROM papers
-            ORDER BY id DESC
-            LIMIT ?
-            """,
-            (limit,)
-        ).fetchall()
+    cursor.execute("""
+        SELECT id, title, subject, total_questions,
+               total_units, total_marks, created_at
+        FROM papers
+        ORDER BY id DESC
+        LIMIT ?
+    """, (limit,))
 
-    return [dict(row) for row in rows]
+    records = [dict(row) for row in cursor.fetchall()]
+    conn.close()
+
+    return records
 
 
 def get_paper_by_id(paper_id):
-    """Retrieve a saved question paper by its ID."""
+    initialize_database()
 
-    with get_connection() as connection:
+    conn = get_connection()
+    cursor = conn.cursor()
 
-        row = connection.execute(
-            """
-            SELECT paper_json
-            FROM papers
-            WHERE id = ?
-            """,
-            (paper_id,)
-        ).fetchone()
+    cursor.execute(
+        "SELECT paper_json FROM papers WHERE id = ?",
+        (paper_id,)
+    )
 
-    if row is None:
-        return None
+    result = cursor.fetchone()
+    conn.close()
 
-    try:
-        return json.loads(row["paper_json"])
+    if result and result[0]:
+        return json.loads(result[0])
 
-    except (json.JSONDecodeError, TypeError):
-        return None
+    return None
 
 
 def get_admin_statistics():
-    """Calculate statistics for the admin dashboard."""
+    initialize_database()
 
-    with get_connection() as connection:
+    conn = get_connection()
+    cursor = conn.cursor()
 
-        total_papers = connection.execute(
-            "SELECT COUNT(*) FROM papers"
-        ).fetchone()[0]
+    cursor.execute("SELECT COUNT(*) FROM papers")
+    total_papers = cursor.fetchone()[0]
 
-        total_questions = connection.execute(
-            """
-            SELECT COALESCE(SUM(total_questions), 0)
-            FROM papers
-            """
-        ).fetchone()[0]
+    cursor.execute(
+        "SELECT COALESCE(SUM(total_questions), 0) FROM papers"
+    )
+    total_questions = cursor.fetchone()[0]
 
-        subject_rows = connection.execute(
-            """
-            SELECT
-                subject,
-                COUNT(*) AS paper_count
-            FROM papers
-            GROUP BY subject
-            ORDER BY paper_count DESC
-            """
-        ).fetchall()
-
-        daily_rows = connection.execute(
-            """
-            SELECT
-                DATE(created_at) AS day,
-                COUNT(*) AS paper_count
-            FROM papers
-            GROUP BY DATE(created_at)
-            ORDER BY day ASC
-            LIMIT 30
-            """
-        ).fetchall()
-
+    cursor.execute("""
+        SELECT subject, COUNT(*) AS paper_count
+        FROM papers
+        GROUP BY subject
+        ORDER BY paper_count DESC
+    """)
     subject_stats = [
-        dict(row) for row in subject_rows
+        {"subject": row[0], "paper_count": row[1]}
+        for row in cursor.fetchall()
     ]
 
+    cursor.execute("""
+        SELECT DATE(created_at) AS day, COUNT(*) AS paper_count
+        FROM papers
+        WHERE created_at IS NOT NULL
+        GROUP BY DATE(created_at)
+        ORDER BY day
+    """)
     daily_activity = [
-        dict(row) for row in daily_rows
+        {"day": row[0], "paper_count": row[1]}
+        for row in cursor.fetchall()
     ]
+
+    conn.close()
 
     return {
         "total_papers": total_papers,
@@ -205,15 +178,19 @@ def get_admin_statistics():
 
 
 def delete_paper(paper_id):
-    """Delete a saved question paper."""
+    initialize_database()
 
-    with get_connection() as connection:
+    conn = get_connection()
+    cursor = conn.cursor()
 
-        cursor = connection.execute(
-            "DELETE FROM papers WHERE id = ?",
-            (paper_id,)
-        )
+    cursor.execute(
+        "DELETE FROM papers WHERE id = ?",
+        (paper_id,)
+    )
 
-        connection.commit()
+    deleted = cursor.rowcount > 0
 
-        return cursor.rowcount > 0
+    conn.commit()
+    conn.close()
+
+    return deleted
