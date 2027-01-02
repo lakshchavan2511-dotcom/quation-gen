@@ -1,271 +1,130 @@
 import streamlit as st
-import pandas as pd
-import plotly.express as px
-
 from pypdf import PdfReader
 
 from analyzer import analyze_syllabus
-from question_generator import (
-    generate_questions,
-    calculate_question_weightage
-)
+from question_generator import generate_question_paper
 from pdf_export import create_question_pdf
 from database import (
     initialize_database,
     save_paper,
-    get_paper_history
+    get_paper_history,
+    get_paper_by_id,
+    get_admin_statistics
 )
+from auth import login_page, logout
+from dashboard import render_dashboard
 
-
-# PAGE CONFIGURATION
 
 st.set_page_config(
     page_title="ExamForge AI",
     page_icon="🎓",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
-
-
-# CUSTOM DESIGN
-
-st.markdown("""
-<style>
-.stApp {
-    background: #0b1020;
-    color: #f1f5f9;
-}
-
-[data-testid="stSidebar"] {
-    background: #111a30;
-}
-
-.main-title {
-    font-size: 38px;
-    font-weight: 800;
-    color: #a78bfa;
-}
-
-.subtitle {
-    color: #94a3b8;
-    font-size: 16px;
-}
-
-div.stButton > button {
-    background: linear-gradient(90deg,#7c3aed,#2563eb);
-    color: white;
-    border-radius: 10px;
-    font-weight: 700;
-    border: none;
-    padding: 10px;
-}
-
-</style>
-""", unsafe_allow_html=True)
-
-
-# INITIALIZE DATABASE
 
 initialize_database()
 
-
-# SESSION STATE
+if "logged_in" not in st.session_state:
+    st.session_state.logged_in = False
 
 if "analysis" not in st.session_state:
     st.session_state.analysis = None
 
-if "questions" not in st.session_state:
-    st.session_state.questions = []
-
-if "syllabus_name" not in st.session_state:
-    st.session_state.syllabus_name = ""
+if "paper" not in st.session_state:
+    st.session_state.paper = None
 
 
-# PDF READER
-
-def read_pdf(uploaded_file):
-
-    reader = PdfReader(uploaded_file)
-
-    pages = []
-
-    for page in reader.pages:
-        pages.append(page.extract_text() or "")
-
-    return "\n".join(pages)
+# LOGIN
+if not st.session_state.logged_in:
+    login_page()
+    st.stop()
 
 
-# HEADER
+# MAIN DESIGN
+st.markdown("""
+<style>
+.stApp {
+    background:
+        radial-gradient(circle at 10% 10%,
+        #242052 0%, transparent 35%),
+        radial-gradient(circle at 90% 90%,
+        #102d50 0%, transparent 35%),
+        #080d1b;
+    color: #f8fafc;
+}
 
-st.markdown(
-    '<div class="main-title">🎓 ExamForge AI</div>',
-    unsafe_allow_html=True
-)
+.main-title {
+    font-size: 38px;
+    font-weight: 900;
+    background: linear-gradient(90deg,#a78bfa,#38bdf8);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
 
-st.markdown(
-    '<div class="subtitle">'
-    'Intelligent Syllabus Analysis and Question Generation'
-    '</div>',
-    unsafe_allow_html=True
-)
-
-st.divider()
+.glass-box {
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 18px;
+    padding: 20px;
+    margin-bottom: 15px;
+    backdrop-filter: blur(15px);
+}
+</style>
+""", unsafe_allow_html=True)
 
 
 # SIDEBAR
+st.sidebar.markdown("## 🎓 ExamForge AI")
+st.sidebar.caption("Smart Question Paper Generator")
 
-st.sidebar.title("⚙️ Control Center")
+st.sidebar.success(
+    f"Logged in: {st.session_state.get('username', 'Admin')}"
+)
 
 page = st.sidebar.radio(
     "Navigation",
     [
         "Dashboard",
         "Syllabus Analyzer",
-        "Question Generator",
-        "Question History",
-        "About Project"
+        "Question Paper Generator",
+        "Previous Papers",
+        "Admin Analytics",
+        "About"
     ]
 )
 
+st.sidebar.divider()
 
-# ==========================================
+if st.sidebar.button("Logout", use_container_width=True):
+    logout()
+
+
+# HEADER
+st.markdown(
+    '<div class="main-title">EXAMFORGE AI</div>',
+    unsafe_allow_html=True
+)
+
+st.caption("Intelligent Syllabus Analysis & Question Paper Generation")
+
+
 # DASHBOARD
-# ==========================================
-
 if page == "Dashboard":
 
-    st.header("📊 Analytics Dashboard")
+    stats = get_admin_statistics()
+    history = get_paper_history(10)
 
-    analysis = st.session_state.analysis
-    questions = st.session_state.questions
-
-    if analysis:
-
-        c1, c2, c3, c4 = st.columns(4)
-
-        c1.metric(
-            "Total Units",
-            analysis["total_units"]
-        )
-
-        c2.metric(
-            "Total Topics",
-            analysis["total_topics"]
-        )
-
-        c3.metric(
-            "Words Analyzed",
-            analysis["total_words"]
-        )
-
-        c4.metric(
-            "Questions Generated",
-            len(questions)
-        )
-
-        st.divider()
-
-        if analysis["topics"]:
-
-            df = pd.DataFrame(analysis["topics"])
-
-            left, right = st.columns(2)
-
-            with left:
-
-                st.subheader("🔥 Important Topics")
-
-                fig = px.bar(
-                    df.head(10),
-                    x="importance",
-                    y="topic",
-                    orientation="h",
-                    color="importance",
-                    title="Topic Importance",
-                    color_continuous_scale="Purples"
-                )
-
-                fig.update_layout(
-                    template="plotly_dark",
-                    yaxis={
-                        "categoryorder": "total ascending"
-                    }
-                )
-
-                st.plotly_chart(
-                    fig,
-                    use_container_width=True
-                )
-
-            with right:
-
-                st.subheader("📚 Unit Distribution")
-
-                unit_data = []
-
-                for unit in analysis["units"]:
-
-                    count = sum(
-                        1 for item in analysis["topics"]
-                        if item["unit"] == unit
-                    )
-
-                    unit_data.append({
-                        "Unit": unit,
-                        "Topics": count
-                    })
-
-                unit_df = pd.DataFrame(unit_data)
-
-                fig = px.pie(
-                    unit_df,
-                    names="Unit",
-                    values="Topics",
-                    hole=0.45
-                )
-
-                fig.update_layout(
-                    template="plotly_dark"
-                )
-
-                st.plotly_chart(
-                    fig,
-                    use_container_width=True
-                )
-
-        if questions:
-
-            st.subheader("Recent Questions")
-
-            st.dataframe(
-                pd.DataFrame(questions),
-                use_container_width=True,
-                hide_index=True
-            )
-
-    else:
-
-        st.info(
-            "Upload your syllabus PDF to activate the dashboard."
-        )
-
-        st.markdown("""
-        ### Get started
-
-        1. Upload your syllabus PDF.
-        2. Analyze the complete syllabus.
-        3. Identify important topics.
-        4. Generate seven questions.
-        5. Download your question paper.
-        """)
+    render_dashboard(
+        analysis=st.session_state.analysis,
+        stats=stats,
+        history=history
+    )
 
 
-# ==========================================
 # SYLLABUS ANALYZER
-# ==========================================
-
 elif page == "Syllabus Analyzer":
 
-    st.header("📄 Automatic Syllabus Analyzer")
+    st.header("📚 Syllabus Analyzer")
 
     uploaded_file = st.file_uploader(
         "Upload your syllabus PDF",
@@ -274,51 +133,33 @@ elif page == "Syllabus Analyzer":
 
     if uploaded_file:
 
-        st.success(
-            f"Uploaded: {uploaded_file.name}"
-        )
-
-        if st.button(
-            "🚀 Analyze Syllabus",
-            use_container_width=True
-        ):
+        if st.button("Analyze Syllabus", type="primary"):
 
             try:
+                reader = PdfReader(uploaded_file)
 
-                with st.spinner(
-                    "Reading and analyzing syllabus..."
-                ):
+                text = ""
 
-                    text = read_pdf(uploaded_file)
+                for page_number, pdf_page in enumerate(reader.pages):
+                    extracted = pdf_page.extract_text() or ""
+                    text += extracted + "\n"
 
-                    if not text.strip():
+                if not text.strip():
+                    st.error(
+                        "No readable text found. "
+                        "Please upload a text-based PDF."
+                    )
 
-                        st.error(
-                            "No readable text found. "
-                            "Please upload a text-based PDF."
-                        )
+                else:
+                    analysis = analyze_syllabus(text)
 
-                    else:
+                    st.session_state.analysis = analysis
+                    st.session_state.paper = None
 
-                        analysis = analyze_syllabus(text)
+                    st.success("Syllabus analyzed successfully!")
 
-                        st.session_state.analysis = analysis
-
-                        st.session_state.questions = []
-
-                        st.session_state.syllabus_name = (
-                            uploaded_file.name
-                        )
-
-                        st.success(
-                            "Syllabus analysis completed!"
-                        )
-
-            except Exception as e:
-
-                st.error(
-                    f"Analysis error: {e}"
-                )
+            except Exception as error:
+                st.error(f"PDF processing error: {error}")
 
     analysis = st.session_state.analysis
 
@@ -326,184 +167,41 @@ elif page == "Syllabus Analyzer":
 
         st.divider()
 
-        st.subheader("📈 Analysis Results")
+        col1, col2, col3 = st.columns(3)
 
-        c1, c2, c3 = st.columns(3)
+        col1.metric("Total Units", analysis["total_units"])
+        col2.metric("Detected Topics", analysis["total_topics"])
+        col3.metric("Word Count", analysis["word_count"])
 
-        c1.metric(
-            "Units",
-            analysis["total_units"]
-        )
+        st.subheader("Detected Units")
 
-        c2.metric(
-            "Topics",
-            analysis["total_topics"]
-        )
+        for unit in analysis["units"]:
+            with st.expander(unit["unit"]):
+                st.write(unit["content"])
 
-        c3.metric(
-            "Total Words",
-            analysis["total_words"]
-        )
+        st.subheader("Topic Importance Analysis")
 
-        st.subheader("Important Topics")
+        import pandas as pd
+        import plotly.express as px
 
-        if analysis["topics"]:
+        topic_df = pd.DataFrame(analysis["topics"])
 
-            df = pd.DataFrame(analysis["topics"])
+        if not topic_df.empty:
 
             st.dataframe(
-                df[
-                    [
-                        "unit",
-                        "topic",
-                        "frequency",
-                        "importance"
-                    ]
-                ],
+                topic_df,
                 use_container_width=True,
                 hide_index=True
             )
 
-        else:
-
-            st.warning(
-                "No topics extracted. Try another PDF."
-            )
-
-
-# ==========================================
-# QUESTION GENERATOR
-# ==========================================
-
-elif page == "Question Generator":
-
-    st.header("🧠 AI Question Generator")
-
-    analysis = st.session_state.analysis
-
-    if not analysis:
-
-        st.warning(
-            "Please analyze a syllabus PDF first."
-        )
-
-    else:
-
-        col1, col2 = st.columns(2)
-
-        with col1:
-
-            marks = st.selectbox(
-                "Select Question Marks",
-                [5, 10]
-            )
-
-            mode = st.selectbox(
-                "Question Organization",
-                ["Mixed", "Unit-wise"]
-            )
-
-        with col2:
-
-            selected_unit = None
-
-            if mode == "Unit-wise":
-
-                selected_unit = st.selectbox(
-                    "Select Unit",
-                    list(analysis["units"].keys())
-                )
-
-            st.info(
-                "Exactly 7 questions will be generated."
-            )
-
-        if st.button(
-            "✨ Generate 7 Questions",
-            use_container_width=True
-        ):
-
-            questions = generate_questions(
-                analysis=analysis,
-                marks=marks,
-                mode=mode,
-                selected_unit=selected_unit,
-                total_questions=7
-            )
-
-            st.session_state.questions = questions
-
-            st.success(
-                f"{len(questions)} questions generated!"
-            )
-
-        questions = st.session_state.questions
-
-        if questions:
-
-            st.divider()
-
-            st.subheader("📝 Generated Question Paper")
-
-            df = pd.DataFrame(questions)
-
-            edited_df = st.data_editor(
-                df,
-                use_container_width=True,
-                hide_index=True,
-                num_rows="fixed",
-                disabled=[
-                    "Rank",
-                    "Unit",
-                    "Marks",
-                    "Importance Score",
-                    "Topic"
-                ]
-            )
-
-            updated_questions = edited_df.to_dict(
-                orient="records"
-            )
-
-            st.session_state.questions = updated_questions
-
-            stats = calculate_question_weightage(
-                updated_questions
-            )
-
-            c1, c2, c3 = st.columns(3)
-
-            c1.metric(
-                "Questions",
-                len(updated_questions)
-            )
-
-            c2.metric(
-                "Total Marks",
-                stats["total_marks"]
-            )
-
-            c3.metric(
-                "Average Importance",
-                f'{stats["average_importance"]}%'
-            )
-
-            st.subheader("📊 Importance Ranking")
-
-            chart_df = pd.DataFrame(
-                updated_questions
-            )
-
             fig = px.bar(
-                chart_df,
-                x="Rank",
-                y="Importance Score",
-                color="Importance Score",
-                color_continuous_scale="Viridis"
-            )
-
-            fig.update_layout(
-                template="plotly_dark"
+                topic_df.head(15),
+                x="importance",
+                y="topic",
+                color="unit",
+                orientation="h",
+                template="plotly_dark",
+                title="Topic Importance Scores"
             )
 
             st.plotly_chart(
@@ -511,106 +209,217 @@ elif page == "Question Generator":
                 use_container_width=True
             )
 
-            pdf_data = create_question_pdf(
-                updated_questions,
-                title="ExamForge AI Question Paper"
-            )
 
-            st.download_button(
-                "📥 Download Question Paper PDF",
-                data=pdf_data,
-                file_name="ExamForge_Question_Paper.pdf",
-                mime="application/pdf",
-                use_container_width=True
-            )
+# QUESTION GENERATOR
+elif page == "Question Paper Generator":
 
-            if st.button("💾 Save Question Paper"):
+    st.header("📝 Question Paper Generator")
 
-                save_paper(
-                    st.session_state.syllabus_name,
-                    updated_questions
-                )
+    if not st.session_state.analysis:
 
-                st.success(
-                    "Question paper saved!"
-                )
-
-
-# ==========================================
-# QUESTION HISTORY
-# ==========================================
-
-elif page == "Question History":
-
-    st.header("📚 Question Paper History")
-
-    history = get_paper_history()
-
-    if history:
-
-        for paper in history:
-
-            with st.expander(
-                f"{paper['title']} | {paper['created_at']}"
-            ):
-
-                st.dataframe(
-                    pd.DataFrame(paper["questions"]),
-                    use_container_width=True,
-                    hide_index=True
-                )
-
-                pdf_data = create_question_pdf(
-                    paper["questions"]
-                )
-
-                st.download_button(
-                    "Download Paper",
-                    data=pdf_data,
-                    file_name=(
-                        f"ExamForge_{paper['id']}.pdf"
-                    ),
-                    mime="application/pdf",
-                    key=f"download_{paper['id']}"
-                )
+        st.warning(
+            "Please upload and analyze a syllabus first."
+        )
 
     else:
 
-        st.info(
-            "No question papers saved yet."
+        st.markdown("""
+        <div class="glass-box">
+            <h3>Automatic Question Generation</h3>
+            <p>
+            Generate MCQs and descriptive questions
+            using the uploaded syllabus.
+            </p>
+        </div>
+        """, unsafe_allow_html=True)
+
+        subject = st.text_input(
+            "Subject Name",
+            value="Python Programming"
         )
 
+        if st.button(
+            "Generate Question Paper",
+            type="primary",
+            use_container_width=True
+        ):
 
-# ==========================================
-# ABOUT PROJECT
-# ==========================================
+            paper = generate_question_paper(
+                st.session_state.analysis
+            )
 
-elif page == "About Project":
+            paper["title"] = "Question Paper Generator"
+            paper["subject"] = subject
 
-    st.header("🎓 About ExamForge AI")
+            st.session_state.paper = paper
+
+            save_paper(
+                paper,
+                subject=subject
+            )
+
+            st.success("Question paper generated!")
+
+        paper = st.session_state.paper
+
+        if paper:
+
+            st.divider()
+
+            st.subheader("UNIT I – MCQs")
+
+            for q in paper["unit_one_mcqs"]:
+
+                st.markdown(
+                    f"**Q{q['number']}. {q['question']}**"
+                )
+
+                for option_index, option in enumerate(q["options"]):
+                    st.write(
+                        f"{chr(65 + option_index)}. {option}"
+                    )
+
+                with st.expander("View Answer"):
+                    st.write(
+                        f"Correct answer: "
+                        f"{chr(65 + q['answer'])}"
+                    )
+
+            st.divider()
+
+            st.subheader("UNIT II – 10 Marks")
+
+            for q in paper["unit_two_questions"]:
+                st.markdown(
+                    f"**Q{q['number']}. {q['question']}** "
+                    f"({q['marks']} marks)"
+                )
+
+            st.divider()
+
+            st.subheader("UNIT III – 5 Marks")
+
+            for q in paper["unit_three_questions"]:
+
+                label = (
+                    "Optional"
+                    if q.get("optional")
+                    else "Compulsory"
+                )
+
+                st.markdown(
+                    f"**Q{q['number']}. {q['question']}** "
+                    f"({q['marks']} marks) – {label}"
+                )
+
+            pdf_bytes = create_question_pdf(paper)
+
+            st.download_button(
+                label="📥 Download Question Paper PDF",
+                data=pdf_bytes,
+                file_name="ExamForge_Question_Paper.pdf",
+                mime="application/pdf",
+                type="primary",
+                use_container_width=True
+            )
+
+
+# PREVIOUS PAPERS
+elif page == "Previous Papers":
+
+    st.header("📂 Previous Question Papers")
+
+    history = get_paper_history(100)
+
+    if history:
+
+        st.dataframe(
+            history,
+            use_container_width=True,
+            hide_index=True
+        )
+
+        paper_ids = [
+            record["id"] for record in history
+        ]
+
+        selected_id = st.selectbox(
+            "Select paper ID",
+            paper_ids
+        )
+
+        if st.button("View Selected Paper"):
+
+            selected_paper = get_paper_by_id(
+                selected_id
+            )
+
+            if selected_paper:
+
+                st.session_state.paper = selected_paper
+
+                st.success("Previous paper loaded.")
+
+                st.json(selected_paper)
+
+                pdf_bytes = create_question_pdf(
+                    selected_paper
+                )
+
+                st.download_button(
+                    "Download Previous Paper",
+                    data=pdf_bytes,
+                    file_name=f"ExamForge_Paper_{selected_id}.pdf",
+                    mime="application/pdf"
+                )
+
+    else:
+        st.info("No previous papers available.")
+
+
+# ADMIN ANALYTICS
+elif page == "Admin Analytics":
+
+    st.header("⚙️ Admin Analytics")
+
+    stats = get_admin_statistics()
+    history = get_paper_history(100)
+
+    render_dashboard(
+        analysis=st.session_state.analysis,
+        stats=stats,
+        history=history
+    )
+
+    st.subheader("System Information")
+
+    st.write("Application: ExamForge AI")
+    st.write("Question generation: NLP topic templates")
+    st.write("Database: SQLite")
+    st.write("PDF extraction: PyPDF")
+
+
+# ABOUT
+elif page == "About":
+
+    st.header("About ExamForge AI")
 
     st.markdown("""
-    ### ExamForge AI
-
-    An intelligent syllabus-analysis and
-    examination-question-generation platform.
-
-    **Technology Stack**
-
-    - Python
-    - Streamlit
-    - Natural Language Processing
-    - Scikit-learn
-    - Pandas
-    - NumPy
-    - Plotly
-    - ReportLab
-    - SQLite
-
-    **Project Objective**
-
-    Automatically analyze academic syllabus documents
-    and generate ranked, expected examination questions.
-
-    **Developer Project: ExamForge AI**
-    """)
+    <div class="glass-box">
+        <h2>🎓 ExamForge AI</h2>
+        <p>
+        An automated syllabus analysis and question
+        paper generation application.
+        </p>
+        <p><b>Technologies:</b></p>
+        <ul>
+            <li>Python</li>
+            <li>Streamlit</li>
+            <li>HTML and CSS</li>
+            <li>Scikit-learn NLP</li>
+            <li>Plotly</li>
+            <li>SQLite</li>
+            <li>ReportLab PDF</li>
+        </ul>
+    </div>
+    """, unsafe_allow_html=True)
