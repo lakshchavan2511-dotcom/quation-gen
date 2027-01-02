@@ -1,172 +1,219 @@
 import sqlite3
 import json
-from datetime import datetime
+from pathlib import Path
+from datetime import datetime, date
 
-DB_NAME = "examforge.db"
+
+# Database stored beside this Python file
+BASE_DIR = Path(__file__).resolve().parent
+DATABASE_PATH = BASE_DIR / "examforge.db"
 
 
 def get_connection():
-    return sqlite3.connect(DB_NAME, check_same_thread=False)
+    """Create SQLite database connection."""
+    connection = sqlite3.connect(
+        DATABASE_PATH,
+        timeout=30
+    )
+
+    connection.row_factory = sqlite3.Row
+
+    return connection
 
 
 def initialize_database():
-    conn = get_connection()
-    cursor = conn.cursor()
+    """Create database tables if they do not exist."""
 
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS papers (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            title TEXT NOT NULL,
-            subject TEXT,
-            total_questions INTEGER,
-            total_units INTEGER,
-            paper_data TEXT,
-            created_at TEXT
-        )
-    """)
+    with get_connection() as connection:
 
-    conn.commit()
-    conn.close()
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS papers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                total_questions INTEGER DEFAULT 0,
+                total_units INTEGER DEFAULT 0,
+                total_marks INTEGER DEFAULT 30,
+                paper_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
+
+        connection.commit()
 
 
 def save_paper(paper, subject="General"):
-    conn = get_connection()
-    cursor = conn.cursor()
+    """Save generated question paper and return its ID."""
 
-    questions = (
-        paper.get("unit_one_mcqs", [])
-        + paper.get("unit_two_questions", [])
-        + paper.get("unit_three_questions", [])
+    if not isinstance(paper, dict):
+        raise ValueError("Paper must be a dictionary.")
+
+    paper_json = json.dumps(
+        paper,
+        ensure_ascii=False
     )
 
-    cursor.execute("""
-        INSERT INTO papers (
-            title,
-            subject,
-            total_questions,
-            total_units,
-            paper_data,
-            created_at
+    statistics = paper.get("statistics", {})
+
+    title = paper.get(
+        "title",
+        "ExamForge AI Question Paper"
+    )
+
+    total_questions = statistics.get(
+        "total_questions",
+        0
+    )
+
+    created_at = datetime.now().strftime(
+        "%Y-%m-%d %H:%M:%S"
+    )
+
+    with get_connection() as connection:
+
+        cursor = connection.execute(
+            """
+            INSERT INTO papers (
+                title,
+                subject,
+                total_questions,
+                total_units,
+                total_marks,
+                paper_json,
+                created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                title,
+                subject,
+                total_questions,
+                3,
+                30,
+                paper_json,
+                created_at
+            )
         )
-        VALUES (?, ?, ?, ?, ?, ?)
-    """, (
-        paper.get("title", "Question Paper Generator"),
-        subject,
-        len(questions),
-        3,
-        json.dumps(paper),
-        datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    ))
 
-    conn.commit()
-    paper_id = cursor.lastrowid
-    conn.close()
+        connection.commit()
 
-    return paper_id
+        return cursor.lastrowid
 
 
 def get_paper_history(limit=100):
-    conn = get_connection()
-    conn.row_factory = sqlite3.Row
+    """Return recent question papers as dictionaries."""
 
-    cursor = conn.cursor()
+    with get_connection() as connection:
 
-    cursor.execute("""
-        SELECT
-            id,
-            title,
-            subject,
-            total_questions,
-            total_units,
-            created_at
-        FROM papers
-        ORDER BY id DESC
-        LIMIT ?
-    """, (limit,))
+        rows = connection.execute(
+            """
+            SELECT
+                id,
+                title,
+                subject,
+                total_questions,
+                total_units,
+                total_marks,
+                created_at
+            FROM papers
+            ORDER BY id DESC
+            LIMIT ?
+            """,
+            (limit,)
+        ).fetchall()
 
-    records = [dict(row) for row in cursor.fetchall()]
-
-    conn.close()
-    return records
+    return [dict(row) for row in rows]
 
 
 def get_paper_by_id(paper_id):
-    conn = get_connection()
-    cursor = conn.cursor()
+    """Retrieve a saved question paper by its ID."""
 
-    cursor.execute(
-        "SELECT paper_data FROM papers WHERE id = ?",
-        (paper_id,)
-    )
+    with get_connection() as connection:
 
-    result = cursor.fetchone()
-    conn.close()
+        row = connection.execute(
+            """
+            SELECT paper_json
+            FROM papers
+            WHERE id = ?
+            """,
+            (paper_id,)
+        ).fetchone()
 
-    if result:
-        return json.loads(result[0])
+    if row is None:
+        return None
 
-    return None
+    try:
+        return json.loads(row["paper_json"])
+
+    except (json.JSONDecodeError, TypeError):
+        return None
 
 
 def get_admin_statistics():
-    conn = get_connection()
-    cursor = conn.cursor()
+    """Calculate statistics for the admin dashboard."""
 
-    cursor.execute("SELECT COUNT(*) FROM papers")
-    total_papers = cursor.fetchone()[0]
+    with get_connection() as connection:
 
-    cursor.execute("""
-        SELECT COALESCE(SUM(total_questions), 0)
-        FROM papers
-    """)
-    total_questions = cursor.fetchone()[0]
+        total_papers = connection.execute(
+            "SELECT COUNT(*) FROM papers"
+        ).fetchone()[0]
 
-    cursor.execute("""
-        SELECT COUNT(DISTINCT subject)
-        FROM papers
-    """)
-    total_subjects = cursor.fetchone()[0]
+        total_questions = connection.execute(
+            """
+            SELECT COALESCE(SUM(total_questions), 0)
+            FROM papers
+            """
+        ).fetchone()[0]
 
-    cursor.execute("""
-        SELECT
-            DATE(created_at) AS date,
-            COUNT(*) AS paper_count
-        FROM papers
-        GROUP BY DATE(created_at)
-        ORDER BY date
-    """)
+        subject_rows = connection.execute(
+            """
+            SELECT
+                subject,
+                COUNT(*) AS paper_count
+            FROM papers
+            GROUP BY subject
+            ORDER BY paper_count DESC
+            """
+        ).fetchall()
 
-    daily_activity = cursor.fetchall()
+        daily_rows = connection.execute(
+            """
+            SELECT
+                DATE(created_at) AS day,
+                COUNT(*) AS paper_count
+            FROM papers
+            GROUP BY DATE(created_at)
+            ORDER BY day ASC
+            LIMIT 30
+            """
+        ).fetchall()
 
-    cursor.execute("""
-        SELECT
-            subject,
-            COUNT(*) AS paper_count
-        FROM papers
-        GROUP BY subject
-        ORDER BY paper_count DESC
-    """)
+    subject_stats = [
+        dict(row) for row in subject_rows
+    ]
 
-    subject_stats = cursor.fetchall()
-
-    conn.close()
+    daily_activity = [
+        dict(row) for row in daily_rows
+    ]
 
     return {
         "total_papers": total_papers,
         "total_questions": total_questions,
-        "total_subjects": total_subjects,
-        "daily_activity": [
-            {
-                "date": row[0],
-                "paper_count": row[1]
-            }
-            for row in daily_activity
-        ],
-        "subject_stats": [
-            {
-                "subject": row[0],
-                "paper_count": row[1]
-            }
-            for row in subject_stats
-        ]
+        "subject_stats": subject_stats,
+        "daily_activity": daily_activity
     }
+
+
+def delete_paper(paper_id):
+    """Delete a saved question paper."""
+
+    with get_connection() as connection:
+
+        cursor = connection.execute(
+            "DELETE FROM papers WHERE id = ?",
+            (paper_id,)
+        )
+
+        connection.commit()
+
+        return cursor.rowcount > 0
