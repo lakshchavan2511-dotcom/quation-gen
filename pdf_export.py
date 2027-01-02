@@ -1,130 +1,159 @@
 from io import BytesIO
+from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.lib.units import inch
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import mm
 from reportlab.platypus import (
     SimpleDocTemplate,
     Paragraph,
     Spacer,
     Table,
-    TableStyle
+    TableStyle,
+    PageBreak
 )
 
 
-def create_question_pdf(
-    questions,
-    title="ExamForge AI"
-):
-
+def create_question_pdf(paper):
     buffer = BytesIO()
 
-    document = SimpleDocTemplate(
+    doc = SimpleDocTemplate(
         buffer,
         pagesize=A4,
-        rightMargin=45,
-        leftMargin=45,
-        topMargin=45,
-        bottomMargin=45
+        rightMargin=18 * mm,
+        leftMargin=18 * mm,
+        topMargin=18 * mm,
+        bottomMargin=18 * mm
     )
 
     styles = getSampleStyleSheet()
 
-    elements = []
+    styles.add(ParagraphStyle(
+        name="MainTitle",
+        parent=styles["Title"],
+        alignment=TA_CENTER,
+        textColor=colors.HexColor("#6546C8"),
+        fontSize=21,
+        spaceAfter=8
+    ))
 
-    elements.append(
-        Paragraph(
-            f"<b>{title}</b>",
-            styles["Title"]
+    styles.add(ParagraphStyle(
+        name="UnitHeading",
+        parent=styles["Heading2"],
+        textColor=colors.HexColor("#6546C8"),
+        fontSize=14,
+        spaceBefore=14,
+        spaceAfter=8
+    ))
+
+    styles.add(ParagraphStyle(
+        name="QuestionText",
+        parent=styles["BodyText"],
+        fontSize=10,
+        leading=15,
+        spaceAfter=5
+    ))
+
+    story = []
+
+    story.append(Paragraph(
+        "EXAMFORGE AI",
+        styles["MainTitle"]
+    ))
+
+    story.append(Paragraph(
+        escape(paper.get("title", "Question Paper Generator")),
+        styles["Heading2"]
+    ))
+
+    story.append(Paragraph(
+        "Generated Question Paper",
+        styles["Normal"]
+    ))
+
+    story.append(Spacer(1, 10))
+
+    story.append(Paragraph(
+        "UNIT I – MULTIPLE CHOICE QUESTIONS",
+        styles["UnitHeading"]
+    ))
+
+    story.append(Paragraph(
+        "Answer all questions.",
+        styles["Normal"]
+    ))
+
+    for q in paper.get("unit_one_mcqs", []):
+        story.append(Paragraph(
+            f"<b>Q{q['number']}. {escape(str(q['question']))}</b> "
+            f"({q['marks']} mark)",
+            styles["QuestionText"]
+        ))
+
+        for index, option in enumerate(q["options"]):
+            letter = chr(65 + index)
+
+            story.append(Paragraph(
+                f"&nbsp;&nbsp;{letter}. {escape(str(option))}",
+                styles["QuestionText"]
+            ))
+
+        story.append(Spacer(1, 5))
+
+    story.append(Paragraph(
+        "UNIT II – DESCRIPTIVE QUESTIONS",
+        styles["UnitHeading"]
+    ))
+
+    story.append(Paragraph(
+        "Answer both questions.",
+        styles["Normal"]
+    ))
+
+    for q in paper.get("unit_two_questions", []):
+        story.append(Paragraph(
+            f"<b>Q{q['number']}. {escape(str(q['question']))}</b> "
+            f"({q['marks']} marks)",
+            styles["QuestionText"]
+        ))
+
+    story.append(Paragraph(
+        "UNIT III – SHORT ANSWER QUESTIONS",
+        styles["UnitHeading"]
+    ))
+
+    story.append(Paragraph(
+        "Answer the two compulsory questions. The third question is optional.",
+        styles["Normal"]
+    ))
+
+    for q in paper.get("unit_three_questions", []):
+        optional = " [OPTIONAL]" if q.get("optional") else ""
+
+        story.append(Paragraph(
+            f"<b>Q{q['number']}. {escape(str(q['question']))}</b>"
+            f"{optional} ({q['marks']} marks)",
+            styles["QuestionText"]
+        ))
+
+    def add_page_number(canvas, document):
+        canvas.saveState()
+        canvas.setFont("Helvetica", 8)
+        canvas.setFillColor(colors.grey)
+        canvas.drawCentredString(
+            A4[0] / 2,
+            10 * mm,
+            f"ExamForge AI | Page {document.page}"
         )
+        canvas.restoreState()
+
+    doc.build(
+        story,
+        onFirstPage=add_page_number,
+        onLaterPages=add_page_number
     )
-
-    elements.append(Spacer(1, 15))
-
-    elements.append(
-        Paragraph(
-            "Important and Expected Questions",
-            styles["Heading2"]
-        )
-    )
-
-    elements.append(Spacer(1, 15))
-
-    for q in questions:
-
-        elements.append(
-            Paragraph(
-                f"<b>Question {q['Rank']} "
-                f"({q['Marks']} Marks)</b>",
-                styles["Heading3"]
-            )
-        )
-
-        elements.append(
-            Paragraph(
-                q["Question"],
-                styles["BodyText"]
-            )
-        )
-
-        elements.append(
-            Paragraph(
-                f"Unit: {q['Unit']} | "
-                f"Importance: {q['Importance Score']}%",
-                styles["Normal"]
-            )
-        )
-
-        elements.append(Spacer(1, 15))
-
-    summary = [
-        ["Total Questions", str(len(questions))],
-        [
-            "Total Marks",
-            str(sum(q["Marks"] for q in questions))
-        ]
-    ]
-
-    table = Table(
-        summary,
-        colWidths=[2 * inch, 2 * inch]
-    )
-
-    table.setStyle(
-        TableStyle([
-            (
-                "BACKGROUND",
-                (0, 0),
-                (-1, -1),
-                colors.HexColor("#E8EAF6")
-            ),
-            (
-                "TEXTCOLOR",
-                (0, 0),
-                (-1, -1),
-                colors.HexColor("#202040")
-            ),
-            (
-                "GRID",
-                (0, 0),
-                (-1, -1),
-                0.5,
-                colors.grey
-            ),
-            (
-                "PADDING",
-                (0, 0),
-                (-1, -1),
-                8
-            )
-        ])
-    )
-
-    elements.append(table)
-
-    document.build(elements)
 
     buffer.seek(0)
-
     return buffer.getvalue()
