@@ -1,134 +1,211 @@
 import re
-from collections import Counter
-
-import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
 
 
+ROMAN_TO_INT = {
+    "I": 1,
+    "II": 2,
+    "III": 3,
+    "IV": 4,
+    "V": 5,
+    "VI": 6,
+    "VII": 7,
+    "VIII": 8,
+    "IX": 9,
+    "X": 10,
+}
+
+
 def clean_text(text):
-    text = re.sub(r"\s+", " ", text)
-    text = re.sub(r"[^\w\s.,:;()/-]", " ", text)
-    return text.strip()
+    """Clean extracted syllabus text without removing line structure."""
+    if not text:
+        return ""
+
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = text.replace("\u2022", "\n")
+    text = text.replace("\xa0", " ")
+
+    cleaned_lines = []
+
+    for line in text.split("\n"):
+        line = re.sub(r"[ \t]+", " ", line).strip()
+        if line:
+            cleaned_lines.append(line)
+
+    return "\n".join(cleaned_lines)
+
+
+def get_unit_number(value):
+    """Convert Roman or Arabic unit labels into an integer."""
+    value = value.strip().upper()
+
+    if value.isdigit():
+        return int(value)
+
+    return ROMAN_TO_INT.get(value)
 
 
 def extract_units(text):
-    pattern = re.compile(
-        r"(?im)^\s*(?:UNIT|MODULE|CHAPTER)\s*[-:]?\s*"
-        r"([IVXLCDM]+|\d+)\s*[-:–.]?\s*(.*?)\s*$"
+    """Extract syllabus units and normalize their names."""
+    text = clean_text(text)
+
+    heading_pattern = re.compile(
+        r"^\s*(?:UNIT|MODULE|CHAPTER)\s+"
+        r"(X|IX|VIII|VII|VI|V|IV|III|II|I|\d+)"
+        r"\s*[-:.)]?\s*(.*?)\s*$",
+        re.IGNORECASE
     )
 
-    matches = list(pattern.finditer(text))
     units = []
+    current_unit = None
 
-    if not matches:
-        return [{
-            "unit": "General Syllabus",
-            "content": text.strip()
-        }]
+    for line in text.split("\n"):
+        match = heading_pattern.match(line)
 
-    for i, match in enumerate(matches):
-        start = match.end()
-        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        if match:
+            number = get_unit_number(match.group(1))
+            title = match.group(2).strip(" :-.")
 
-        heading = match.group(2).strip()
-        content = text[start:end].strip()
+            if number is not None:
+                current_unit = {
+                    "unit_number": number,
+                    "unit": f"Unit {number}",
+                    "title": title or f"Unit {number}",
+                    "content": []
+                }
+                units.append(current_unit)
+            continue
 
-        units.append({
-            "unit": f"Unit {match.group(1)}: {heading}",
-            "content": content
-        })
+        if current_unit:
+            current_unit["content"].append(line)
+
+    for unit in units:
+        unit["content"] = "\n".join(unit["content"])
 
     return units
 
 
-def extract_topics(text):
+def extract_topics(units):
+    """Extract topic lines from each unit."""
     topics = []
 
-    for line in text.splitlines():
-        line = line.strip(" •-*–\t")
-        if not line:
-            continue
+    for unit in units:
+        content = unit.get("content", "")
 
-        parts = re.split(r"[;,\n]", line)
+        for line in content.split("\n"):
+            line = line.strip()
 
-        for part in parts:
-            part = part.strip()
-            if len(part.split()) >= 2 and len(part) < 120:
-                topics.append(part)
+            if not line:
+                continue
 
+            # Remove common bullet and numbering formats.
+            line = re.sub(
+                r"^(?:[-*•▪◦]|\d+[.)])\s*",
+                "",
+                line
+            ).strip()
+
+            if not line:
+                continue
+
+            # Ignore examination-pattern and administrative lines.
+            if re.match(
+                r"^(examination pattern|total marks|duration)\s*:",
+                line,
+                re.IGNORECASE
+            ):
+                continue
+
+            # Split semicolon-separated topic lists.
+            parts = [part.strip() for part in line.split(";")]
+
+            for topic in parts:
+                topic = re.sub(r"\s+", " ", topic).strip(" ,:-.")
+
+                if len(topic) >= 3:
+                    topics.append({
+                        "unit": unit["unit"],
+                        "unit_number": unit["unit_number"],
+                        "topic": topic
+                    })
+
+    return topics
+
+
+def calculate_importance(topics):
+    """Calculate relative topic importance using TF-IDF."""
     if not topics:
-        topics = [
-            sentence.strip()
-            for sentence in re.split(r"[.!?]", text)
-            if len(sentence.split()) >= 3
-        ]
+        return []
 
-    return list(dict.fromkeys(topics))
+    topic_names = [item["topic"] for item in topics]
+
+    try:
+        vectorizer = TfidfVectorizer(
+            stop_words="english",
+            ngram_range=(1, 2),
+            token_pattern=r"(?u)\b\w+\b"
+        )
+
+        matrix = vectorizer.fit_transform(topic_names)
+        scores = matrix.sum(axis=1).A1
+
+    except ValueError:
+        scores = [1.0] * len(topics)
+
+    maximum = max(scores) if len(scores) else 0
+
+    results = []
+
+    for item, score in zip(topics, scores):
+        importance = (
+            round((float(score) / maximum) * 100, 2)
+            if maximum > 0 else 0
+        )
+
+        results.append({
+            **item,
+            "importance": importance
+        })
+
+    return results
 
 
 def analyze_syllabus(text):
-    text = clean_text(text)
+    """Run complete syllabus analysis."""
+    cleaned = clean_text(text)
 
-    units = extract_units(text)
-    all_topics = []
-
-    for unit in units:
-        topics = extract_topics(unit["content"])
-
-        for topic in topics:
-            all_topics.append({
-                "unit": unit["unit"],
-                "topic": topic
-            })
-
-    topic_texts = [item["topic"] for item in all_topics]
-
-    if topic_texts:
-        vectorizer = TfidfVectorizer(
-            stop_words="english",
-            ngram_range=(1, 2)
+    if not cleaned:
+        raise ValueError(
+            "No readable text found. Please upload a text-based PDF."
         )
 
-        try:
-            matrix = vectorizer.fit_transform(topic_texts)
-            scores = np.asarray(matrix.sum(axis=1)).ravel()
+    units = extract_units(cleaned)
 
-            maximum = scores.max() if scores.size else 0
+    if not units:
+        raise ValueError(
+            "No units detected. Use headings such as UNIT I, UNIT II, etc."
+        )
 
-            if maximum > 0:
-                scores = scores / maximum * 100
+    topics = extract_topics(units)
 
-        except ValueError:
-            scores = np.ones(len(topic_texts)) * 50
-    else:
-        scores = []
+    if not topics:
+        raise ValueError(
+            "Units were detected, but no topics were found inside them."
+        )
 
-    topics_result = []
+    analyzed_topics = calculate_importance(topics)
 
-    for item, score in zip(all_topics, scores):
-        topics_result.append({
-            "unit": item["unit"],
-            "topic": item["topic"],
-            "importance": round(float(score), 2)
-        })
-
-    topics_result.sort(
-        key=lambda x: x["importance"],
-        reverse=True
+    average_importance = round(
+        sum(item["importance"] for item in analyzed_topics)
+        / len(analyzed_topics),
+        2
     )
 
     return {
         "units": units,
-        "topics": topics_result,
+        "topics": analyzed_topics,
         "total_units": len(units),
-        "total_topics": len(topics_result),
-        "word_count": len(text.split()),
-        "average_importance": (
-            round(
-                sum(x["importance"] for x in topics_result)
-                / len(topics_result),
-                2
-            )
-            if topics_result else 0
-        )
+        "total_topics": len(analyzed_topics),
+        "word_count": len(cleaned.split()),
+        "average_importance": average_importance
     }
