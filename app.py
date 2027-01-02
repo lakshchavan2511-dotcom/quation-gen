@@ -1,6 +1,6 @@
 import streamlit as st
 import pandas as pd
-import plotly.express as px
+import plotly.express as px\nfrom ui import apply_glass_theme, render_hero
 
 from pypdf import PdfReader
 
