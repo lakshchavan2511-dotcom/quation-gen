@@ -2,7 +2,7 @@
 import os
 import pandas as pd
 import streamlit as st
-from database import get_paper_history
+from database import get_paper_history\nfrom ui import apply_glass_theme, render_hero
 
 
 def render_admin_dashboard():
